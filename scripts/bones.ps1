@@ -311,9 +311,9 @@ switch ($Command.ToLower()) {
     'soak'       { if (-not (Invoke-Soak)) { exit 1 } }
     'disclosure' { Invoke-Disclosure }
     'mode'       {
-        $m = [string]($restArr | Where-Object { $_ -match '^(auto|manual|otomatis)$' } | Select-Object -First 1)
+        $m = [string]($restArr | Where-Object { $_ -match '^(auto|manual|otomatis|automatic)$' } | Select-Object -First 1)
         if (-not $m) { throw 'Usage: bones.ps1 mode <auto|manual>' }
-        if ($m -eq 'otomatis') { $m = 'auto' }
+        if ($m -in @('otomatis', 'automatic')) { $m = 'auto' }
         $p = Join-Path $script:Root 'bones/profile.yaml'
         if (-not (Test-Path $p)) { Copy-Item (Join-Path $script:Root 'bones/profile.example.yaml') $p }
         $t = Read-Utf8File $p
