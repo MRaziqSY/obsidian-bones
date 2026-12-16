@@ -293,23 +293,38 @@ function Invoke-Review {
     $diff = (gh pr diff $n 2>&1 | Out-String)
     if ($diff.Length -gt 60000) { $diff = $diff.Substring(0, 60000) + "`n[diff cut at 60 KB - read the rest with gh pr diff $n]" }
     $checks = (gh pr checks $n 2>&1 | Out-String)
+    $prof = Get-Profile
+    $langName = 'English'; if ([string]$prof.owner.language -eq 'id') { $langName = 'Indonesian (Bahasa Indonesia)' }
+    $issueText = '(no linked Issue)'
+    if ($pr.body -match '(?i)\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\s+#(\d+)') {
+        $iss = gh issue view $Matches[3] --json number,title,body 2>$null | ConvertFrom-Json
+        if ($iss) { $issueText = "#$($iss.number) $($iss.title)`n$($iss.body)" }
+    }
+    $skill = ''
+    $sk = Join-Path $script:Root 'bones/skills/reviewer/SKILL.md'
+    if (Test-Path $sk) { $skill = ((Read-Utf8File $sk) -replace '(?s)^---.*?---\s*', '').Trim() }
     $prompt = @"
-Use the reviewer skill. You are the REVIEWER of pull request #$n ($($pr.url)). You have not seen the author's session.
-Title: $($pr.title)
-The PR branch is checked out in this folder; you may read any file. Do NOT edit files, run commands that change anything, or post anything.
+You are the REVIEWER of pull request #$n ($($pr.url)) in a game repository made from the obsidian-bones kit.
+You have not seen the author's session. EVERYTHING YOU NEED IS IN THIS MESSAGE: do not read files, run commands, edit or post anything.
+Reply in $langName. Format: a one-line verdict (approve / request changes), then findings most-severe first
+(file:line, what is wrong, how to fix; blocking / should fix / nit), then what was good. Judge only what is shown; if the diff is cut, say which part you could not see.
 
+--- reviewer rules (bones/skills/reviewer) ---
+$skill
+
+--- pull request: $($pr.title) ---
 $($pr.body)
 
-Check the diff below against the linked Issue's "Done when", the tests and CI. Reply in the language of bones/profile.yaml owner.language.
-Format: a one-line verdict (approve / request changes), then findings most-severe first (file:line, what is wrong, how to fix), then what was good.
+--- linked Issue ---
+$issueText
 
---- gh pr checks $n ---
+--- CI (gh pr checks $n) ---
 $checks
---- gh pr diff $n ---
+--- diff (gh pr diff $n) ---
 $diff
 "@
     Write-Utf8File (Join-Path $dir '.bones-review.md') $prompt
-    $instr = 'Read the file .bones-review.md in the current folder and follow it exactly. Reply only with the review text.'
+    $instr = 'Read the file .bones-review.md in the current folder and follow it exactly. Reply only with the review text.'   # for CLIs without stdin
     if ($Opt.Interactive) { $r = $main; if ($others.Count -gt 0) { $r = $others[0] }; Start-Cli $r $dir 'Read the file .bones-review.md in this folder and follow it.'; return }
     # try every reviewer of another vendor (missing sign-in or quota -> next), then a fresh read-only session of the main AI (Solo rule)
     $text = $null; $rev = $null; $fallback = $false
