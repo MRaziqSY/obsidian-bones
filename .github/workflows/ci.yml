@@ -36,6 +36,5 @@ jobs:
           godot-version: "4.8"
           project_dir: ./game/
           paths: res://tests
-          headless: true
           timeout: 10
           publish-report: false
