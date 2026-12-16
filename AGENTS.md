@@ -9,7 +9,7 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 - Player-facing text goes through the engine's translation table, never hard-coded.
 
 ## 1. Where things are
-- `bones/profile.yaml` - owner, tier, models and roles, current stage. Read it first. If it is missing, run the `interview` skill.
+- `bones/profile.yaml` - owner, tier, models and roles, current stage. Read it first. If it is missing or says `interview_done: false`, run the `interview` skill.
 - `bones/STAGES.md` - stages 0-8 and their exit gates.
 - `docs/STATUS.md` - one short page: where the project is now. Update it at the end of every task (max 4 KB).
 - GitHub Issues = the task list and the memory. Do not create big memory files.
@@ -23,7 +23,7 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 - The human owner approves every merge to `main`. The owner's decision beats any AI recommendation.
 
 ## 3. Daily flow
-1. Issue (template `task`) -> 2. `pwsh scripts/bones.ps1 task <n> --model <cli>` -> 3. small commits on `issue-<n>-<slug>` -> 4. PR (template filled) -> 5. `pwsh scripts/bones.ps1 review <pr> --model <other cli>` -> 6. owner merges.
+1. Issue (template `task`) -> 2. `pwsh scripts/bones.ps1 task <n> --model <cli>` -> 3. small commits on `issue-<n>-<slug>` -> 4. PR (template filled) -> 5. `pwsh scripts/bones.ps1 review <pr> --model <other cli>` -> 6. reviewer posts a comment, owner merges.
 - One writer per worktree. Never edit another agent's worktree.
 - Before opening a PR run `pwsh scripts/bones.ps1 check` and fix what fails.
 

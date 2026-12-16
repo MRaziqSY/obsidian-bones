@@ -13,6 +13,7 @@ game:
   platforms: [windows, web]
 tier: zero
 stage: 0
+interview_done: true
 team:
   size: 2
   config: duo

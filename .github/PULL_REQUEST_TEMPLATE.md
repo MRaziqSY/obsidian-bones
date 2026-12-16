@@ -14,4 +14,4 @@ Closes #
 - [ ] New assets have ledger rows; new player text is in the translation table
 
 ## Owner
-Approve in the GitHub review UI, or comment what to change. The owner merges.
+Read the reviewer's comment, ask for changes in a comment if needed, then click Merge. (GitHub does not let you Approve a PR opened from your own account; the review comment from another vendor is the approval record.)

@@ -9,5 +9,5 @@ description: Review a pull request with a fresh context as a different vendor th
 2. Check: Done when items really done; tests exist and pass in CI; budgets (`perf.yml`) green; no personal data; player text not hard-coded; assets have ledger rows.
 3. Run the game or the scene if the change is visible; describe what a new player would see (W5).
 4. Write findings as a list: blocking / should fix / nit. Most severe first.
-5. Show the owner the review text and your verdict. Post it with `gh pr review <pr> --comment|--request-changes|--approve --body-file <file>` ONLY after the owner says yes.
+5. Show the owner the review text and your verdict. Post it ONLY after the owner says yes, as `gh pr review <pr> --comment --body-file <file>` (GitHub blocks approve/request-changes on a PR opened from the same account). The owner merges.
 6. Never review a PR written by your own vendor in Duo/Team setups (Solo: a new session counts).

@@ -186,6 +186,9 @@ function Invoke-Review {
     Push-Location $script:Root
     try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null } finally { Pop-Location }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
+    $diff = (gh pr diff $n 2>&1 | Out-String)
+    if ($diff.Length -gt 60000) { $diff = $diff.Substring(0, 60000) + "`n[diff cut at 60 KB - read the rest with gh pr diff $n]" }
+    $checks = (gh pr checks $n 2>&1 | Out-String)
     $prompt = @"
 Use the reviewer skill. You are the REVIEWER of pull request #$n ($($pr.url)). You have not seen the author's session.
 Title: $($pr.title)
@@ -193,9 +196,15 @@ Author model/vendor is stated in the PR body. If it is the same vendor as you ($
 
 $($pr.body)
 
-Check the diff ('gh pr diff $n'), the linked Issue, the tests and CI ('gh pr checks $n').
+Check the diff, the linked Issue, the tests and CI. Both are pasted below (taken $(Get-Date -Format 'yyyy-MM-dd HH:mm')), so you can review even without network.
 Write findings most-severe first and a verdict (approve / request changes). Show them to the owner.
-Post with 'gh pr review $n' ONLY after the owner says yes.
+Post ONLY after the owner says yes, as a comment: gh pr review $n --comment --body-file <file>
+(GitHub does not allow approving or requesting changes on a PR opened from the same account; the owner merges.)
+
+--- gh pr checks $n ---
+$checks
+--- gh pr diff $n ---
+$diff
 "@
     Start-Cli $Opt.Model $dir $prompt
 }
@@ -266,7 +275,11 @@ switch ($Command.ToLower()) {
     'init' {
         Write-Host 'obsidian-bones init' -ForegroundColor Cyan
         $p = Join-Path $script:Root 'bones/profile.yaml'
-        if (-not (Test-Path $p)) { Copy-Item (Join-Path $script:Root 'bones/profile.example.yaml') $p; Write-Ok 'created bones/profile.yaml from the example (the interview will overwrite it)' }
+        if (-not (Test-Path $p)) {
+            $t = (Read-Utf8File (Join-Path $script:Root 'bones/profile.example.yaml')) -replace '(?m)^interview_done:.*$', 'interview_done: false'
+            Write-Utf8File $p $t
+            Write-Ok 'created bones/profile.yaml from the example (interview_done: false - the interview will fill it)'
+        }
         Invoke-Sync
         $fails = Invoke-Doctor
         Write-Host ''
