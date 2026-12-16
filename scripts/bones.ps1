@@ -131,6 +131,7 @@ function Invoke-Doctor {
         $exe = Get-CliExe $k; $need = $team -contains $k
         if (-not $exe) { if ($need) { Write-Bad "$($CLIs[$k].label) missing (your team uses it) -> MULAI.cmd, option 3"; $fail++ }; continue }
         $v = Get-ToolVersion $exe
+        if (-not $v) { if ($need) { Write-Bad "$($CLIs[$k].label) missing (your team uses it) -> MULAI.cmd, option 3"; $fail++ }; continue }   # e.g. the VS Code 'copilot' shim
         $st = @($CLIs[$k].status | Where-Object { $_ })
         $login = ''
         if ($need -and $st.Count -gt 0) { & $exe @st *> $null; if ($LASTEXITCODE -eq 0) { $login = ', signed in' } else { $login = ', NOT signed in' } }
