@@ -49,7 +49,7 @@ static func _moves(rows: PackedStringArray, cur: Vector2i, max_rise: int, max_ga
 		head += 1
 	for dir in [-1, 1]:
 		for dx in range(1, max_gap + 2):
-			var tc := c + dir * dx
+			var tc: int = c + dir * dx
 			if _solid(rows, r, tc) and _solid(rows, r - head, tc):
 				break
 			# land at the same height or up to `head` rows higher

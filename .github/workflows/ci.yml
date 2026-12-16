@@ -30,6 +30,7 @@ jobs:
           godot --headless --path game --import 2>&1 | tee import.log
           godot --headless --path game --import 2>&1 | tee -a import.log
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+          godot --headless --path game -s res://tools/check_scripts.gd
       - name: GdUnit4 (reachability 2D + 3D, critical path)
         uses: godot-gdunit-labs/gdUnit4-action@v1
         with:
