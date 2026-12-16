@@ -249,12 +249,22 @@ function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
     $st = @($t.status | Where-Object { $_ })
     if ($st.Count -gt 0) { & $exe @st *> $null; if ($LASTEXITCODE -ne 0) { Write-Warn2 "$($t.label) is not signed in (MULAI.cmd -> 3)"; return $null } }
     $a = @($t.review | ForEach-Object { if ($_ -eq '{prompt}') { $Instr } else { $_ } })
-    Push-Location $Dir
     $errLog = Join-Path $script:Root "logs/review-$Cli-stderr.txt"
     New-Item -ItemType Directory -Force -Path (Split-Path $errLog) | Out-Null
-    try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $out = (& $exe @a 2> $errLog | Out-String); $code = $LASTEXITCODE; $ErrorActionPreference = $prev } finally { Pop-Location }
+    $prev = $ErrorActionPreference; $prevEnc = $OutputEncoding
+    Push-Location $Dir
+    try {
+        $ErrorActionPreference = 'Continue'
+        if ($t.review_stdin) {
+            # the whole prompt goes through stdin: no file access needed (Codex's Windows read-only sandbox cannot read the prompt file)
+            $OutputEncoding = New-Object Text.UTF8Encoding($false)
+            $out = (Read-Utf8File (Join-Path $Dir '.bones-review.md') | & $exe @a 2> $errLog | Out-String)
+        } else { $out = (& $exe @a 2> $errLog | Out-String) }
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $prev; $OutputEncoding = $prevEnc; Pop-Location }
     $err = ''; if (Test-Path $errLog) { $err = Read-Utf8File $errLog }
-    if ($code -ne 0 -or $out.Trim().Length -lt 40 -or ($out + $err) -match '(?i)(usage limit|rate limit|quota exceeded|not signed in|not logged in|please run /login)') { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
+    $bad = '(?i)(usage limit|rate limit|quota exceeded|not signed in|not logged in|please run /login|could ?n.t (read|open|access)|access (to the file )?(was )?denied|permission denied)'
+    if ($code -ne 0 -or $out.Trim().Length -lt 200 -or $out -match $bad -or $err -match '(?i)(not signed in|not logged in|please run /login|usage limit)') { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
     return $out.Trim()
 }
 
