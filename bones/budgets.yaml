@@ -1,0 +1,8 @@
+# Performance budgets (idea I18). These are TESTS: perf.yml fails a PR that breaks one.
+# Numbers are for the headless benchmark scene on the CI runner; raise or lower them per project.
+frame_ms_avg: 8.0          # average process time per frame in the benchmark (headless, no GPU)
+frame_ms_p99: 16.6         # 99th percentile process time
+memory_mb_peak: 256        # peak static memory during the benchmark
+startup_ms: 3000           # project start to first frame
+build_mb: 120              # exported Windows build size (checked by release.yml)
+soak_memory_growth_pct: 10 # soak test: memory at the end vs. after warm-up

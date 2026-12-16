@@ -1,0 +1,38 @@
+# bones/profile.yaml - written by the interview (stage 0). Public-safe: no private data here.
+# Private items (forbidden words, real names you do not want public) go to bones/profile.local.yaml (git-ignored).
+owner:
+  display_name: Your Public Name
+  language: en
+  experience: some
+game:
+  pitch: You are a lighthouse keeper who must relight the coast before the storm.
+  genre: action-platformer
+  dimension: 2d
+  genre_modules: [platformer-2d]
+  engine: godot
+  platforms: [windows, web]
+tier: zero
+stage: 0
+team:
+  size: 2
+  config: duo
+  models:
+    gemini:
+      cli: gemini
+      vendor: google
+      plan: free
+      roles: [advisor, executor]
+      resets: daily
+    copilot:
+      cli: copilot
+      vendor: github
+      plan: free
+      roles: [reviewer]
+      resets: monthly
+schedule:
+  hours_per_week: 8
+  first_playable: 2027-01-31
+assets:
+  sources: [cc0, ai, own]
+repo:
+  visibility: private

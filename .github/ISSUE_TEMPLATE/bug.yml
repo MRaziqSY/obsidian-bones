@@ -1,0 +1,31 @@
+name: Bug
+description: Something is wrong. Pick the class.
+title: "[bug] "
+labels: [bug]
+body:
+  - type: dropdown
+    id: class
+    attributes:
+      label: Class
+      options:
+        - "P - progress blocker (stuck, crash, save lost)"
+        - "F - function (wrong behaviour)"
+        - "K - clarity (a new player does not understand)"
+        - "V - visual (looks broken)"
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build / tag and device + input
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected, actual (screenshot welcome)
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "P/F fixes must add one test that would have caught the bug."

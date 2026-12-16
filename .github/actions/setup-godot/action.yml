@@ -1,0 +1,39 @@
+name: Setup Godot
+description: Download Godot (Linux, headless-capable) and optionally export templates; cached between runs.
+inputs:
+  version:
+    description: Godot version
+    default: "4.8"
+  templates:
+    description: Also install export templates
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v4
+      with:
+        path: ~/godot
+        key: godot-${{ inputs.version }}-${{ inputs.templates }}
+    - shell: bash
+      run: |
+        set -e
+        V="${{ inputs.version }}"
+        mkdir -p ~/godot
+        if [ ! -f ~/godot/godot ]; then
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${V}-stable_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+        fi
+        if [ "${{ inputs.templates }}" = "true" ] && [ ! -d ~/godot/templates ]; then
+          curl -sSL -o /tmp/tpl.tpz "https://github.com/godotengine/godot/releases/download/${V}-stable/Godot_v${V}-stable_export_templates.tpz"
+          unzip -q /tmp/tpl.tpz -d ~/godot
+        fi
+        if [ -d ~/godot/templates ]; then
+          mkdir -p ~/.local/share/godot/export_templates
+          rm -rf ~/.local/share/godot/export_templates/${V}.stable
+          cp -r ~/godot/templates ~/.local/share/godot/export_templates/${V}.stable
+        fi
+        echo "GODOT=$HOME/godot/godot" >> "$GITHUB_ENV"
+        echo "$HOME/godot" >> "$GITHUB_PATH"
+        ~/godot/godot --version

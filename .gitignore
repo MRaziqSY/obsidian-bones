@@ -1,0 +1,23 @@
+# Godot
+.godot/
+*.import.tmp
+game/build/
+game/addons/godot_mcp/
+game/addons/gdUnit4/
+# obsidian-bones private / local
+bones/profile.local.yaml
+bones/.state/
+logs/
+*.log
+# exports and big media (keep them out of git; use Releases or LFS)
+*.exe
+*.pck
+*.zip
+*.mp4
+*.mov
+marketing/shot_pool/*
+!marketing/shot_pool/README.md
+# OS
+Thumbs.db
+.DS_Store
+*.translation

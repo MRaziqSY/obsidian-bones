@@ -1,0 +1,72 @@
+# Canonical MCP catalog (K9). `pwsh scripts/bones.ps1 stage <n>` / `sync` generate every client's config from this file:
+#   Claude Code + Copilot CLI: .mcp.json | Gemini CLI: .gemini/settings.json | Codex: .codex/config.toml | VS Code: .vscode/mcp.json
+# Format: simple YAML subset (nested maps, inline lists). Formats verified 2026-12-16 from official docs.
+# A server is ON when the current stage is in `stages` AND (default is true OR its name is in profile `mcp_extra`).
+checked: 2026-12-16
+servers:
+  github:
+    stages: [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    default: true
+    transport: http
+    url: https://api.githubcopilot.com/mcp/
+    token_env: GITHUB_TOKEN
+    vendor: GitHub (official remote server)
+    cost: free
+    risk: writes Issues/PRs - confirm before mutating
+  context7:
+    stages: [1, 2, 3, 4, 5]
+    default: true
+    transport: stdio
+    command: npx
+    args: [-y, "@upstash/context7-mcp"]
+    vendor: Upstash
+    cost: free tier
+    risk: read-only docs lookup
+  firecrawl:
+    stages: [1, 7]
+    default: false
+    transport: stdio
+    command: npx
+    args: [-y, firecrawl-mcp]
+    env_vars: [FIRECRAWL_API_KEY]
+    vendor: Firecrawl
+    cost: free tier / paid
+    risk: web access
+  godot:
+    stages: [2, 3, 4, 5]
+    default: true
+    transport: stdio
+    command: uvx
+    args: [godot-editor-mcp]
+    vendor: Godot Editor MCP (hybridindie, MIT, stable 2026.12.11, validated on Godot 4.8)
+    cost: free
+    risk: can edit scenes and run code in the editor - dry_run first; only core+inspection on by default
+    needs: addon game/addons/godot_mcp (installed by `bones.ps1 stage 2`)
+  blender:
+    stages: [3]
+    default: false
+    transport: stdio
+    command: uvx
+    args: [blender-mcp]
+    vendor: MCP for Blender (ahujasid, MIT)
+    cost: free (3D generators paid)
+    risk: runs Python inside Blender
+  elevenlabs:
+    stages: [3]
+    default: false
+    transport: stdio
+    command: uvx
+    args: [elevenlabs-mcp]
+    env_vars: [ELEVENLABS_API_KEY]
+    vendor: ElevenLabs
+    cost: free 10k credits/month, paid plans
+    risk: spends credits
+  playwright:
+    stages: [4]
+    default: false
+    transport: stdio
+    command: npx
+    args: ["@playwright/mcp@latest"]
+    vendor: Microsoft
+    cost: free
+    risk: drives a browser (web builds)

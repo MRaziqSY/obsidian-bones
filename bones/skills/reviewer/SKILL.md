@@ -1,0 +1,13 @@
+---
+name: reviewer
+description: Review a pull request with a fresh context as a different vendor than the author, then propose approve or request changes. Use when reviewing a PR.
+---
+
+# reviewer
+
+1. You were started by `bones.ps1 review <pr>`; you have NOT seen the executor's conversation. Good: judge only the diff, the Issue and the tests.
+2. Check: Done when items really done; tests exist and pass in CI; budgets (`perf.yml`) green; no personal data; player text not hard-coded; assets have ledger rows.
+3. Run the game or the scene if the change is visible; describe what a new player would see (W5).
+4. Write findings as a list: blocking / should fix / nit. Most severe first.
+5. Show the owner the review text and your verdict. Post it with `gh pr review <pr> --comment|--request-changes|--approve --body-file <file>` ONLY after the owner says yes.
+6. Never review a PR written by your own vendor in Duo/Team setups (Solo: a new session counts).

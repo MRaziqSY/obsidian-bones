@@ -1,0 +1,49 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    name: export Windows + Linux and publish a GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checks must pass first
+        shell: pwsh
+        env:
+          PRIVACY_WORDS: ${{ secrets.PRIVACY_WORDS }}
+        run: ./scripts/bones.ps1 check
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: "true"
+      - name: Export
+        run: |
+          godot --headless --path game --import >/dev/null 2>&1 || true
+          godot --headless --path game --import >/dev/null 2>&1 || true
+          mkdir -p game/build/windows game/build/linux
+          godot --headless --path game --export-release "Windows Desktop" build/windows/game.exe
+          godot --headless --path game --export-release "Linux" build/linux/game.x86_64
+          test -s game/build/windows/game.exe && test -s game/build/linux/game.x86_64
+      - name: Package + size budget
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path game/build/windows/* -DestinationPath "dist/game-$tag-windows.zip"
+          Compress-Archive -Path game/build/linux/* -DestinationPath "dist/game-$tag-linux.zip"
+          . ./scripts/lib/common.ps1
+          $limit = [double](Get-BonesYaml 'bones/budgets.yaml').build_mb
+          $mb = (Get-Item "dist/game-$tag-windows.zip").Length / 1MB
+          "Windows build: {0:N1} MB (budget {1} MB)" -f $mb, $limit
+          if ($mb -gt $limit) { throw "build_mb budget broken" }
+          ./scripts/bones.ps1 disclosure | Out-File -Encoding utf8 dist/AI_DISCLOSURE.txt
+      - name: Publish release (pre-release when the tag has a dash, e.g. v0.1.0-rc1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          PRE=""
+          case "$TAG" in *-*) PRE="--prerelease";; esac
+          gh release create "$TAG" dist/* --generate-notes $PRE --title "$TAG"

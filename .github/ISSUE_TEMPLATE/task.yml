@@ -1,0 +1,36 @@
+name: Task
+description: One task = one PR. Needs a pillar and "Done when".
+title: "[task] "
+labels: [task]
+body:
+  - type: input
+    id: pillar
+    attributes:
+      label: Pillar (from docs/GAME_SOUL.md)
+      description: Which pillar does this serve? No pillar -> ask the owner whether it is needed.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: 1-5 checks a reviewer can verify (a test, a screenshot, a number).
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size (docs/SCOPE.md)
+      options: [S, M, L]
+    validations:
+      required: true
+  - type: input
+    id: executor
+    attributes:
+      label: Suggested executor model / CLI
+      placeholder: claude | codex | gemini | copilot
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / out of scope

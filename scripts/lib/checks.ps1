@@ -1,0 +1,144 @@
+# Deterministic checks run locally (`bones.ps1 check`) and in CI (ci.yml). Mechanical rules live here, not in AGENTS.md (R8).
+
+function Get-RepoTextFiles {
+    $R = $script:Root
+    $files = @()
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git -and (Test-Path (Join-Path $R '.git'))) {
+        Push-Location $R
+        $files = @(git ls-files --cached --others --exclude-standard 2>$null)
+        Pop-Location
+    } else {
+        $files = @(Get-ChildItem -Recurse -File $R | ForEach-Object { $_.FullName.Substring($R.Length + 1) -replace '\\', '/' })
+    }
+    $ext = '\.(md|ya?ml|gd|tscn|tres|cfg|godot|csv|json|toml|ps1|cmd|txt|gitignore|gitattributes)$|^LICENSE$|^CLAUDE\.md$'
+    return @($files | Where-Object { $_ -match $ext -and (Test-Path (Join-Path $R $_)) })
+}
+
+function Test-AgentsFile {
+    $p = Join-Path $script:Root 'AGENTS.md'
+    $size = (Get-Item $p).Length
+    $ok = $true
+    if ($size -le 6144) { Write-Ok "AGENTS.md size $size bytes (limit 6144)" } else { Write-Bad "AGENTS.md is $size bytes, limit 6144 (W1)"; $ok = $false }
+    $rows = @((Read-Utf8File $p) -split "`n" | Where-Object { $_ -match '^\|\s*R\d+\s*\|' })
+    $bad = @($rows | Where-Object { $_ -notmatch '\|\s*\d{4}-\d{2}-\d{2}\s*\|\s*$' })
+    if ($rows.Count -gt 0 -and $bad.Count -eq 0) { Write-Ok "$($rows.Count) rules, each with a review-by date" } else { Write-Bad "rules without a review-by date: $($bad.Count)"; $ok = $false }
+    return $ok
+}
+
+function Get-ExpiredRules {
+    $today = (Get-Date).ToString('yyyy-MM-dd')
+    $rows = @((Read-Utf8File (Join-Path $script:Root 'AGENTS.md')) -split "`n" | Where-Object { $_ -match '^\|\s*(R\d+)\s*\|.*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*$' })
+    $out = @()
+    foreach ($r in $rows) { if ($r -match '^\|\s*(R\d+)\s*\|.*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*$') { if ($Matches[2] -lt $today) { $out += "$($Matches[1]) (review-by $($Matches[2]))" } } }
+    return $out
+}
+
+function Test-LessonsCounters {
+    $text = Read-Utf8File (Join-Path $script:Root 'bones/LESSONS.md')
+    $ok = $true; $n = 0
+    foreach ($line in ($text -split "`n" | Where-Object { $_ -match '^\|\s*W\d+' })) {
+        $cells = $line -split '\|'
+        $counter = $cells[$cells.Count - 2]
+        foreach ($m in [regex]::Matches($counter, '`([^`]+)`')) {
+            $path = $m.Groups[1].Value
+            if ($path -notmatch '[/\\]' -and $path -notmatch '\.(md|ya?ml|csv|ps1|gd)$') { continue }
+            $n++
+            if (-not (Test-Path (Join-Path $script:Root $path))) { Write-Bad "LESSONS counter missing: $path ($($cells[1].Trim()))"; $ok = $false }
+        }
+    }
+    if ($ok) { Write-Ok "LESSONS: all $n counter files exist (W1-W16)" }
+    return $ok
+}
+
+function Test-SkillsInSync {
+    $src = Join-Path $script:Root 'bones/skills'
+    $ok = $true
+    foreach ($d in Get-ChildItem -Directory $src) {
+        $a = Read-Utf8File (Join-Path $d.FullName 'SKILL.md')
+        foreach ($t in @('.agents/skills', '.claude/skills')) {
+            $p = Join-Path $script:Root "$t/$($d.Name)/SKILL.md"
+            if (-not (Test-Path $p) -or ((Read-Utf8File $p) -ne $a)) { Write-Bad "skill $($d.Name) out of sync in $t (run: bones.ps1 sync)"; $ok = $false }
+        }
+    }
+    if ($ok) { Write-Ok "skills in sync (.agents/skills, .claude/skills)" }
+    return $ok
+}
+
+function Test-Ledger {
+    $R = $script:Root
+    $ledger = Join-Path $R 'assets/LEDGER.csv'
+    $rows = @(Import-Csv $ledger)
+    $known = @{}; foreach ($r in $rows) { $known[($r.path -replace '\\', '/')] = $true }
+    $assetDir = Join-Path $R 'game/assets'
+    $missing = @()
+    if (Test-Path $assetDir) {
+        foreach ($f in Get-ChildItem -Recurse -File $assetDir | Where-Object { $_.Extension -notin @('.import', '.uid', '.md') }) {
+            $rel = $f.FullName.Substring($R.Length + 1) -replace '\\', '/'
+            if (-not $known.ContainsKey($rel)) { $missing += $rel }
+        }
+    }
+    if ($missing.Count -eq 0) { Write-Ok "asset ledger covers every file in game/assets ($($rows.Count) rows)"; return $true }
+    foreach ($m in $missing) { Write-Bad "asset without ledger row: $m (R3)" }
+    return $false
+}
+
+function Test-Encoding {
+    $R = $script:Root
+    $enc = New-Object Text.UTF8Encoding($false, $true)
+    $bad = @()
+    $moji = [string][char]0x00C3 + '|' + [string][char]0x00E2 + [char]0x20AC
+    foreach ($f in Get-RepoTextFiles) {
+        $bytes = [IO.File]::ReadAllBytes((Join-Path $R $f))
+        try { $t = $enc.GetString($bytes) } catch { $bad += "$f (not UTF-8)"; continue }
+        if ($t -match $moji) { $bad += "$f (double-encoded text)" }
+    }
+    if ($bad.Count -eq 0) { Write-Ok "encoding: all text files are clean UTF-8 (W10)"; return $true }
+    foreach ($b in $bad) { Write-Bad "encoding: $b" }
+    return $false
+}
+
+function Test-Privacy {
+    $R = $script:Root
+    $words = @()
+    $loc = Get-LocalProfile
+    if ($loc -and $loc.forbidden_words) { $words += @($loc.forbidden_words) }
+    if ($env:PRIVACY_WORDS) { $words += @($env:PRIVACY_WORDS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    $allow = @()
+    $allowFile = Join-Path $R 'bones/privacy-allow.txt'
+    if (Test-Path $allowFile) { $allow = @((Read-Utf8File $allowFile) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) }
+    $patterns = @{
+        'e-mail'   = '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+        'id-number'= '(?<![\d.])\d{12,}(?![\d.])'
+        'api-key'  = '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[bp]-[A-Za-z0-9-]{10,})'
+    }
+    $hits = @()
+    foreach ($f in Get-RepoTextFiles) {
+        if ($f -eq 'bones/profile.local.yaml' -or $f -eq 'bones/privacy-allow.txt') { continue }
+        $t = Read-Utf8File (Join-Path $R $f)
+        foreach ($k in $patterns.Keys) {
+            foreach ($m in [regex]::Matches($t, $patterns[$k])) {
+                $v = $m.Value
+                if ($k -eq 'e-mail' -and ($v -match '(noreply|example\.(com|org)|users\.noreply\.github\.com)')) { continue }
+                if ($allow -contains $v) { continue }
+                $hits += "$f : $k"
+            }
+        }
+        foreach ($w in $words) { if ($t.IndexOf([string]$w, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += "$f : forbidden word" } }
+    }
+    $hits = @($hits | Select-Object -Unique)
+    if ($hits.Count -eq 0) { Write-Ok "privacy scan clean ($($words.Count) private words + patterns) (R5)"; return $true }
+    foreach ($h in $hits) { Write-Bad "privacy: $h" }
+    return $false
+}
+
+function Invoke-AllChecks {
+    Write-Host "obsidian-bones check" -ForegroundColor Cyan
+    $results = @(
+        (Test-AgentsFile), (Test-LessonsCounters), (Test-SkillsInSync), (Test-Ledger), (Test-Encoding), (Test-Privacy)
+    )
+    $budget = Get-BonesYaml 'bones/budgets.yaml'
+    if ($budget -and $budget.frame_ms_avg) { Write-Ok "budgets.yaml readable ($($budget.Keys.Count) budgets)" } else { Write-Bad 'budgets.yaml unreadable'; $results += $false }
+    if ($results -contains $false) { Write-Host 'RESULT: FAIL' -ForegroundColor Red; return $false }
+    Write-Host 'RESULT: PASS' -ForegroundColor Green; return $true
+}

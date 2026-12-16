@@ -1,0 +1,23 @@
+name: perf
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    name: performance smoke vs bones/budgets.yaml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+      - name: Benchmark (2D + 3D samples + load)
+        shell: pwsh
+        run: ./scripts/bones.ps1 bench
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: logs/bench.json

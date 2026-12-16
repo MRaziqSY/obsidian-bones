@@ -1,0 +1,40 @@
+# obsidian-bones
+
+**A game-dev starter template for working with several AI models at once.** It is *not* an Obsidian (note app) plugin:
+the name means light, sharp "obsidian bones" instead of heavy "calcium bones" - few rules, owned by you, easy to change.
+
+Godot 4.8 by default (Unity 6.7 LTS and Unreal 5.9 notes in `engines/`), any genre, 2D or 3D (`bones/genres/`).
+Works with Claude Code, Codex, Gemini CLI and GitHub Copilot through one `AGENTS.md`, shared Agent Skills, and one MCP catalog.
+
+## Start in 3 steps (Windows 10/11)
+1. Click **Use this template -> Create a new repository** (or, if you have no Git yet: **Code -> Download ZIP**, extract it).
+2. Double-click **`MULAI.cmd`** (Indonesian for "start"; `START.cmd` is the same). It installs what you choose (Git, GitHub CLI, PowerShell 7, uv, Node.js, Godot 4.8, AI CLIs), logs you in to GitHub, creates your repo from the template if you came from the ZIP, and runs `bones.ps1 init`.
+3. Open your AI tool in the repo folder (`gemini`, `claude`, `codex` or `copilot`) and type: **start the interview**.
+
+No CLI at all? Use the web mode: `bones/web/README.md`.
+
+## What is inside
+| Path | What |
+|---|---|
+| `AGENTS.md` (+ `CLAUDE.md` = `@AGENTS.md`, `.gemini/settings.json`) | the only rule file, <= 6 KB, checked by CI |
+| `bones/` | interview, stages 0-8, tiers (Zero / Normal / Magnum), budgets, lessons, 30 skills, MCP catalog, genre modules, web prompts, setup |
+| `scripts/bones.ps1` | `init`, `doctor`, `stage`, `sync`, `task`, `review`, `status`, `check`, `bench`, `soak`, `disclosure` |
+| `docs/` | Game Soul card, one-page GDD, scope ladder, risk map, glossary, ADRs, STATUS, playtest form |
+| `assets/LEDGER.csv` | where every asset came from (license, AI tool) - CI rejects assets without a row |
+| `game/` | Godot 4.8 sample: one 2D and one 3D scene, GdUnit4 tests, benchmark and soak scenes |
+| `.github/` | Issue/PR templates; workflows `ci`, `perf`, `soak`, `release` |
+
+## Solo, Duo or Team
+| Setup | Models | Rule |
+|---|---|---|
+| Solo | 1 | advisor -> executor -> reviewer in separate sessions |
+| Duo | 2 vendors | a PR is always reviewed by the vendor that did not write it |
+| Team | 3+ | advisor + parallel executors (one worktree per Issue) + cross-vendor reviewer |
+The human owner approves every merge.
+
+## Guide (PDF)
+Full step-by-step guide in Indonesian and English: see the Releases page of this repository (`obsidian-bones-guide-ID.pdf`, `obsidian-bones-guide-EN.pdf`).
+
+## License
+MIT - Copyright (c) 2026 Muhammad Raziq Syuhada.
+Third-party tools keep their own licenses (Godot: MIT; GdUnit4: MIT; Godot Editor MCP: MIT).

@@ -1,0 +1,27 @@
+name: soak
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes to run (10 = smoke, 120-240 before a release)
+        default: "10"
+  # Uncomment to run weekly (uses Actions minutes; free on public repos):
+  # schedule:
+  #   - cron: "0 2 * * 0"
+permissions:
+  contents: read
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+      - name: Soak test
+        shell: pwsh
+        run: ./scripts/bones.ps1 soak -Minutes ${{ github.event.inputs.minutes || '120' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak
+          path: logs/soak.csv

@@ -1,0 +1,41 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+jobs:
+  checks:
+    name: kit checks (AGENTS size, LESSONS, skills, ledger, encoding, privacy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bones check
+        shell: pwsh
+        env:
+          PRIVACY_WORDS: ${{ secrets.PRIVACY_WORDS }}
+        run: ./scripts/bones.ps1 check
+  godot:
+    name: Godot import + GdUnit4 tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+      - name: Import project and fail on script errors
+        run: |
+          godot --headless --path game --import 2>&1 | tee import.log
+          godot --headless --path game --import 2>&1 | tee -a import.log
+          if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
+      - name: GdUnit4 (reachability 2D + 3D, critical path)
+        uses: godot-gdunit-labs/gdUnit4-action@v1
+        with:
+          godot-version: "4.8"
+          project_dir: ./game/
+          paths: res://tests
+          headless: true
+          timeout: 10
+          publish-report: false

@@ -1,0 +1,25 @@
+name: Playtest report
+description: Result of a 15-minute playtest (docs/playtest/README.md)
+title: "[playtest] "
+labels: [playtest]
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Build tag
+    validations:
+      required: true
+  - type: input
+    id: stuck
+    attributes:
+      label: Minute when the tester first did not know what to do
+  - type: textarea
+    id: notes
+    attributes:
+      label: Observer notes (times, quotes)
+    validations:
+      required: true
+  - type: textarea
+    id: fun
+    attributes:
+      label: Most fun moment / most broken moment
