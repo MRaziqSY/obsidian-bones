@@ -4,8 +4,8 @@ Closes #
 - [ ]
 
 ## Made by
-- Author model / CLI / vendor:
-- Suggested reviewer (different vendor in Duo/Team):
+- Author model / CLI / vendor: (write the CLI first: claude, codex, agy or copilot)
+- Reviewer: `pwsh scripts/bones.ps1 review <pr>` picks another vendor automatically
 
 ## Checks
 - [ ] `pwsh scripts/bones.ps1 check` green

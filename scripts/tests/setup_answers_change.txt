@@ -1,0 +1,6 @@
+# Answers for: setup.ps1 -Change -Simulate all -Answers scripts/tests/setup_answers_change.txt -OutDir <dir>  (needs bones/profile.yaml)
+# language Indonesian, tier Magnum, main app Claude, install AUTOMATIC
+1
+2
+1
+1

@@ -1,0 +1,57 @@
+name: kit
+# Windows checks for the kit scripts: parse every PowerShell file in Windows PowerShell 5.1 and PowerShell 7,
+# run the setup (MULAI/START) as a simulation with answer files, and the kit checks on Windows.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    name: setup simulation + parse (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse all scripts (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e.Count) { $bad++; Write-Host "$($_.FullName): $($e[0].Message)" } }
+          if ($bad) { exit 1 }
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object { if ([IO.File]::ReadAllText($_.FullName) -match '[^\x00-\x7F]') { Write-Host "non-ASCII (breaks Windows PowerShell 5.1): $($_.FullName)"; $bad++ } }
+          if ($bad) { exit 1 }
+      - name: Parse all scripts (PowerShell 7)
+        shell: pwsh
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e); if ($e.Count) { $bad++; Write-Host "$($_.FullName): $($e[0].Message)" } }
+          if ($bad) { exit 1 }
+      - name: Setup simulation - Indonesian, Normal, Claude, 3D
+        shell: powershell
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'sim-id'
+          powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Simulate all -Answers scripts/tests/setup_answers_id.txt -OutDir $o
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o id-normal
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Setup simulation - English, Magnum, ChatGPT main, 2D
+        shell: powershell
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'sim-en'
+          powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Simulate all -Answers scripts/tests/setup_answers_en_magnum.txt -OutDir $o
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o en-magnum
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Setup simulation - change tier of an existing project (Normal -> Magnum)
+        shell: powershell
+        run: |
+          Copy-Item bones/profile.example.yaml bones/profile.yaml
+          $o = Join-Path $env:RUNNER_TEMP 'sim-change'
+          powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Change -Simulate all -Answers scripts/tests/setup_answers_change.txt -OutDir $o
+          Remove-Item bones/profile.yaml
+          $t = Get-Content -Raw (Join-Path $o 'profile.yaml')
+          if ($t -notmatch '(?m)^tier: magnum' -or $t -notmatch '(?m)^  reviewer: codex' -or $t -notmatch 'lighthouse keeper') { Write-Host $t; exit 1 }
+          Write-Host '  [ OK ] tier change keeps the game and swaps the AI team'
+      - name: Kit checks on Windows (PowerShell 7)
+        shell: pwsh
+        run: ./scripts/bones.ps1 check

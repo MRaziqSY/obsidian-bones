@@ -1,26 +1,25 @@
 # First interview (stage 0)
 
-Read by the agent in the very first session (skill `interview`). Ask ONE question at a time, in the owner's language,
-offer a recommended answer, and accept "skip" (use the recommendation). At the end write `bones/profile.yaml`
-(public-safe) and `bones/profile.local.yaml` (private, git-ignored), then open the first Issue.
+**MULAI.cmd / START.cmd asks these questions itself, without any AI quota**, saves each answer (`logs/interview.json`, so it can resume),
+then writes `bones/profile.yaml` (public-safe) and `bones/profile.local.yaml` (private, git-ignored) and opens Issue #1.
+The AI uses this list only as a fallback (skill `interview`) when MULAI could not be run: one question at a time, recommendation first.
 
-| # | Question | Goes to | Recommendation |
+| # | Question | Goes to | Default |
 |---|---|---|---|
-| 1 | What name should appear as the author? Which language do you want to talk in? | `owner.display_name`, `owner.language` | your public name; your mother tongue |
-| 2 | Your game idea in one sentence ("You are ... who must ... before ..."). | `game.pitch` | - |
-| 3 | Genre? 2D or 3D? (pick 1-2 modules from `bones/genres/README.md`) | `game.genre`, `game.dimension`, `game.genre_modules` | 2D for a first game |
-| 4 | Target platforms? | `game.platforms` | Windows (+ Web build for playtests) |
-| 5 | Engine? Godot (default), Unity, or Unreal? | `game.engine` | Godot 4.8 |
-| 6 | Budget tier: Zero ($0), Normal (~$20/month) or Magnum (~$220+/month)? See `bones/tiers.md`. | `tier` | Zero to start |
-| 7 | **How many AI models will you use at the same time**, and which apps/CLIs are already installed? (1 = Solo, 2 = Duo, 3+ = Team) | `team.size`, `team.models` | Duo across two vendors |
-| 8 | For each model: role (advisor / executor / reviewer), plan, and when its quota resets. | `team.models[*]` | strongest reasoning model = advisor |
-| 9 | Hours per week and a target date for the first playable build. | `schedule` | 6-10 h/week, 4 weeks |
-| 10 | Experience with Git and code (none / some / a lot)? | `owner.experience` | - |
-| 11 | Asset sources: AI, CC0 packs, or made by you? | `assets.sources` | CC0 + one approved sample per class |
-| 12 | Which words must NEVER appear in public (real name parts, ID numbers, school, address)? | `profile.local.yaml` -> `forbidden_words` | list at least your ID numbers |
-| 13 | Should the game repository be public or private? | `repo.visibility` | private until the first public demo |
+| - | Language (asked first) | `owner.language` | Bahasa Indonesia |
+| - | Tier and subscription; Magnum: main app (Claude or ChatGPT) | `tier`, `subscription`, `team` (from `bones/vendors.json`) | Normal + Claude Pro |
+| 1 | Name shown as the author | `owner.display_name` | your GitHub login |
+| 2 | Game idea in one sentence ("You are ... who must ... before ...") | `game.pitch` | empty = the AI helps in Issue #1 |
+| 3 | 2D or 3D | `game.dimension` | 2D |
+| 4 | Kind of game: 1-2 modules from `bones/genres/` | `game.genre_modules` | platformer-2d (2D) / action-3d (3D) |
+| 5 | Platforms | `game.platforms` | Windows + Web |
+| 6 | Hours per week | `schedule.hours_per_week` | 8 |
+| 7 | Weeks until the first playable version | `schedule.first_playable` | 4 |
+| 8 | Experience with Git and code | `owner.experience` | none |
+| 9 | Asset sources | `assets.sources` | CC0 + AI + own |
+| 10 | Work mode: automatic or manual (switch any time) | `work_mode` | automatic |
+| 11 | Words that must never appear in public | `profile.local.yaml` -> `forbidden_words` | - |
+| 12 | Private repository? | `repo.visibility` | private |
+| 13 | Project / folder name | `repo.name` (folder `%USERPROFILE%\Games\<name>`) | from the pitch |
 
-After the interview:
-1. Run `pwsh scripts/bones.ps1 sync` (roles and MCP for the chosen models).
-2. Create Issue #1: "Write the Game Soul card" (`docs/GAME_SOUL.md`) with Done when = "owner approved the card".
-3. Tell the owner what to do next in 3 short lines.
+Engine is Godot 4.8 (Unity/Unreal notes in `engines/`). After the interview MULAI shows the realistic first target (S version) for the hours and weeks given.

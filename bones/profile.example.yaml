@@ -1,40 +1,47 @@
-# bones/profile.yaml - written by the interview (stage 0). Public-safe: no private data here.
-# Private items (forbidden words, real names you do not want public) go to bones/profile.local.yaml (git-ignored).
+# bones/profile.yaml - written by MULAI/START (bones/setup/setup.ps1). Public-safe: private words live in bones/profile.local.yaml.
+# Change tier/subscription: MULAI.cmd -> 2, or tell the AI "change tier" (bones.ps1 tier). Work mode: bones.ps1 mode auto|manual.
 owner:
-  display_name: Your Public Name
+  display_name: "Your Public Name"
   language: en
   experience: some
 game:
-  pitch: You are a lighthouse keeper who must relight the coast before the storm.
-  genre: action-platformer
+  pitch: "You are a lighthouse keeper who must relight the coast before the storm."
+  genre: platformer-2d
   dimension: 2d
   genre_modules: [platformer-2d]
   engine: godot
   platforms: [windows, web]
-tier: zero
+tier: normal
+subscription: claude
 stage: 0
 interview_done: true
 work_mode: auto
+ui: app
+kit_version: 0.1.1
 team:
   size: 2
   config: duo
+  main: claude
+  app: claude_app
+  reviewer: agy
   models:
-    gemini:
-      cli: gemini
+    claude:
+      cli: claude
+      vendor: anthropic
+      plan: claude
+      roles: [advisor, executor]
+      quota: "5-hour + weekly limits (claude.ai chat shares them); check with /usage"
+    agy:
+      cli: agy
       vendor: google
       plan: free
-      roles: [advisor, executor]
-      resets: daily
-    copilot:
-      cli: copilot
-      vendor: github
-      plan: free
       roles: [reviewer]
-      resets: monthly
+      quota: "weekly quota; check with: agy usage"
 schedule:
   hours_per_week: 8
   first_playable: 2027-01-31
 assets:
   sources: [cc0, ai, own]
 repo:
+  name: my-game
   visibility: private

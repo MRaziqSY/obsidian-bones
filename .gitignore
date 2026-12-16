@@ -21,3 +21,7 @@ marketing/shot_pool/*
 Thumbs.db
 .DS_Store
 *.translation
+
+# prompts written by bones.ps1 for the AI (task / review)
+.bones-prompt.txt
+.bones-review.md

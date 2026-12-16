@@ -2,12 +2,16 @@
 .SYNOPSIS
   obsidian-bones launcher. Run from the repo root:  pwsh scripts/bones.ps1 <command> [options]
 
-  init                          check tools, create bones/profile.yaml, sync, print next steps
+  go [-First]                   continue: pull, then open your main AI with "what now?" (LANJUT.cmd / CONTINUE.cmd)
+  init                          check tools, create bones/profile.yaml if missing, sync, print next steps
   doctor                        checklist with a fix for every problem
   stage <n>                     switch stage 0-8 and regenerate MCP configs
   sync                          copy skills to .agents/skills + .claude/skills, regenerate MCP configs
-  task <issue> --model <cli>    worktree + branch for one Issue, start the CLI as executor
-  review <pr> --model <cli>     worktree for a PR, start the CLI as reviewer
+  task <issue> [--model <cli>]  worktree + branch for one Issue, start the CLI as executor (default: team.main)
+  review <pr> [--model <cli>]   read-only review by another vendor -> logs/review-<pr>.md (-Interactive: open a session)
+  post-review <pr>              post logs/review-<pr>.md as a PR comment (after the owner said yes)
+  tier [-NewWindow]             change tier / subscription (runs MULAI in change mode)
+  update                        update the kit to the latest release as a pull request (game/ and docs/ untouched)
   status                        stage, Issues, PRs, CI, worktrees
   check                         AGENTS size, LESSONS counters, skills, ledger, encoding, privacy
   bench                         run the benchmark scene and compare with bones/budgets.yaml
@@ -15,7 +19,8 @@
   disclosure                    AI-use disclosure text from assets/LEDGER.csv
   play | editor                 run the game / open the Godot editor (window)
   mode <auto|manual>            switch how the AI works with you (any time, as often as you like)
-  CLIs: claude | codex | gemini | copilot.  -NewWindow starts the CLI in a new window (use it from inside an AI session);
+  ui <app|terminal>             where LANJUT.cmd opens your AI: its desktop app (default) or a terminal window
+  CLIs: claude | codex | agy | copilot (bones/vendors.json).  -NewWindow starts the CLI in a new window (use it from inside an AI session);
   -NoLaunch prints the command instead of starting it.
 #>
 param(
@@ -28,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib/checks.ps1')
 
 # ---- argument parsing (accepts --model x, -Model x, -Minutes n, -Yes, -NoLaunch) ----
-$Opt = @{ Model = $null; Minutes = 10; Yes = $false; NoLaunch = $false; NewWindow = $false; Number = $null }
+$Opt = @{ Model = $null; Minutes = 10; Yes = $false; NoLaunch = $false; NewWindow = $false; Number = $null; First = $false; Interactive = $false; Post = $false }
 $i = 0; $restArr = @($Rest | Where-Object { $null -ne $_ })
 while ($i -lt $restArr.Count) {
     $a = [string]$restArr[$i]
@@ -38,44 +43,56 @@ while ($i -lt $restArr.Count) {
         '^--?yes$'      { $Opt.Yes = $true; break }
         '^--?nolaunch$' { $Opt.NoLaunch = $true; break }
         '^--?newwindow$' { $Opt.NewWindow = $true; break }
+        '^--?first$'    { $Opt.First = $true; break }
+        '^--?interactive$' { $Opt.Interactive = $true; break }
+        '^--?post$'     { $Opt.Post = $true; break }
         '^\d+$'         { $Opt.Number = [int]$a; break }
     }
     $i++
 }
 
-$CLIs = [ordered]@{
-    claude  = @{ Exe = 'claude';  Install = 'winget install Anthropic.ClaudeCode  (or the official installer at code.claude.com)'; Run = { param($p) @($p) } }
-    codex   = @{ Exe = 'codex';   Install = 'official installer: learn.chatgpt.com (Codex CLI for Windows)'; Run = { param($p) @($p) } }
-    gemini  = @{ Exe = 'gemini';  Install = 'npm install -g @google/gemini-cli'; Run = { param($p) @('-i', $p) } }
-    copilot = @{ Exe = 'copilot'; Install = 'npm install -g @github/copilot  (or winget install GitHub.Copilot)'; Run = { param($p) @('-i', $p) } }
+$Vendors = (Read-Utf8File (Join-Path $script:Root 'bones/vendors.json')) | ConvertFrom-Json
+$CLIs = [ordered]@{}
+foreach ($p in $Vendors.tools.PSObject.Properties) { if ($p.Value.ai) { $CLIs[$p.Name] = $p.Value } }
+$CLIs['gemini'] = $CLIs['agy']
+$Apps = [ordered]@{}
+foreach ($p in $Vendors.tools.PSObject.Properties) { if ($p.Value.app) { $Apps[$p.Name] = $p.Value } }   # old profiles: Gemini CLI was replaced by Antigravity CLI (see bones/vendors.json deprecated)
+
+function Get-CliExe([string]$Cli) {
+    $t = $CLIs[$Cli]
+    $c = Get-Command $t.exe -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($p in @($t.paths | Where-Object { $_ })) { $x = [Environment]::ExpandEnvironmentVariables($p); if (Test-Path $x) { return $x } }
+    return $null
 }
 
 function Get-RepoName { return (Split-Path -Leaf $script:Root) }
 
 function Start-Cli([string]$Cli, [string]$Dir, [string]$Prompt) {
-    if (-not $CLIs.Contains($Cli)) { throw "Unknown --model '$Cli'. Use: $($CLIs.Keys -join ', ')" }
-    $c = $CLIs[$Cli]
-    $argList = & $c.Run $Prompt
+    if (-not $CLIs.Contains($Cli)) { throw "Unknown --model '$Cli'. Use: claude, codex, agy, copilot" }
+    $t = $CLIs[$Cli]; $exe = Get-CliExe $Cli
     if (-not $env:GITHUB_TOKEN -and (Get-Command gh -ErrorAction SilentlyContinue)) {
         try { $env:GITHUB_TOKEN = (gh auth token 2>$null) } catch { }
     }
+    $Prompt = $Prompt -replace '"', "'"   # Windows PowerShell 5.1 breaks native arguments that contain double quotes
     $promptFile = Join-Path $Dir '.bones-prompt.txt'
     Write-Utf8File $promptFile $Prompt
-    if ($Opt.NoLaunch -or -not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) {
-        if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { Write-Warn2 "$($c.Exe) is not installed. Install: $($c.Install)" }
-        Write-Info "Start it yourself:  cd `"$Dir`"  then  $($c.Exe)  and paste the text of .bones-prompt.txt"
+    if ($Opt.NoLaunch -or -not $exe) {
+        if (-not $exe) { Write-Warn2 "$($t.label) is not installed. Run MULAI.cmd (option 3) to install it." }
+        Write-Info "Start it yourself:  cd `"$Dir`"  then  $($t.exe)  and paste the text of .bones-prompt.txt"
         return
     }
+    # the prompt is passed from the file so quotes and newlines survive Windows PowerShell 5.1
+    $pre = ''; if ($t.start -ne 'positional') { $pre = $t.start }
     if ($Opt.NewWindow) {
         $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
-        $pre = ($argList | Select-Object -SkipLast 1) -join ' '
-        $cmd = "Set-Location -LiteralPath '$Dir'; `$p = Get-Content -Raw '.bones-prompt.txt'; $($c.Exe) $pre `$p"
+        $cmd = "Set-Location -LiteralPath '$Dir'; `$p = Get-Content -Raw -Encoding UTF8 '.bones-prompt.txt'; & '$exe' $pre `$p"
         Start-Process $shell -ArgumentList '-NoExit', '-Command', $cmd
-        Write-Ok "$($c.Exe) started in a new window in $Dir"
+        Write-Ok "$($t.label) started in a new window in $Dir"
         return
     }
     Push-Location $Dir
-    try { & $c.Exe @argList } finally { Pop-Location }
+    try { $p = Get-Content -Raw -Encoding UTF8 $promptFile; if ($pre) { & $exe $pre $p } else { & $exe $p } } finally { Pop-Location }
 }
 
 function Get-Slug([string]$t) { $s = ($t.ToLower() -replace '[^a-z0-9]+', '-').Trim('-'); if ($s.Length -gt 40) { $s = $s.Substring(0, 40).Trim('-') }; return $s }
@@ -87,7 +104,7 @@ function Invoke-Sync {
     $n = Sync-Skills
     $on = New-McpConfigs $stage $extra
     Write-Ok "skills copied: $n -> .agents/skills, .claude/skills"
-    Write-Ok "MCP for stage ${stage}: $(@($on) -join ', ')  (.mcp.json, .gemini/settings.json, .codex/config.toml, .vscode/mcp.json)"
+    Write-Ok "MCP for stage ${stage}: $(@($on) -join ', ')  (.mcp.json, .agents/mcp_config.json, .codex/config.toml, .vscode/mcp.json)"
 }
 
 function Invoke-Doctor {
@@ -108,14 +125,30 @@ function Invoke-Doctor {
         gh auth status *> $null
         if ($LASTEXITCODE -eq 0) { Write-Ok 'gh logged in' } else { Write-Bad 'gh not logged in -> gh auth login'; $fail++ }
     }
-    $any = $false
-    foreach ($k in $CLIs.Keys) { $v = Get-ToolVersion $CLIs[$k].Exe; if ($v) { Write-Ok "AI CLI $k  $v"; $any = $true } }
-    if (-not $any) { Write-Warn2 'no AI CLI found. Zero tier: npm install -g @google/gemini-cli   (or use the web mode in bones/web/)' }
-    if (Test-Path (Join-Path $script:Root 'bones/profile.yaml')) { Write-Ok "profile.yaml (stage $((Get-Profile).stage))" } else { Write-Warn2 'no bones/profile.yaml yet -> start your AI CLI here and say: "start the interview"' }
+    $prof = $null; if (Test-Path (Join-Path $script:Root 'bones/profile.yaml')) { $prof = Get-Profile; Write-Ok "profile.yaml (tier $($prof.tier), stage $($prof.stage))" } else { Write-Warn2 'no bones/profile.yaml yet -> double-click MULAI.cmd / START.cmd' }
+    $team = @(); if ($prof -and $prof.team -and $prof.team.models) { $team = @($prof.team.models.Keys) }
+    foreach ($k in @('claude', 'codex', 'agy', 'copilot')) {
+        $exe = Get-CliExe $k; $need = $team -contains $k
+        if (-not $exe) { if ($need) { Write-Bad "$($CLIs[$k].label) missing (your team uses it) -> MULAI.cmd, option 3"; $fail++ }; continue }
+        $v = Get-ToolVersion $exe
+        $st = @($CLIs[$k].status | Where-Object { $_ })
+        $login = ''
+        if ($need -and $st.Count -gt 0) { & $exe @st *> $null; if ($LASTEXITCODE -eq 0) { $login = ', signed in' } else { $login = ', NOT signed in' } }
+        if ($login -eq ', NOT signed in') { Write-Warn2 "AI $k  $v$login -> MULAI.cmd, option 3" } else { Write-Ok "AI $k  $v$login" }
+    }
+    foreach ($p in $Vendors.deprecated.PSObject.Properties) {
+        if ($team -contains $p.Name) { Write-Bad "your profile still uses $($p.Value.label): $($p.Value.why.en) -> MULAI.cmd, option 2 (change tier)"; $fail++ }
+    }
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $mail = (git -C $script:Root config user.email 2>$null | Out-String).Trim()
+        if (-not $mail) { Write-Warn2 'git e-mail not set -> MULAI.cmd sets your GitHub noreply e-mail' }
+        elseif ($mail -notmatch 'noreply') { Write-Warn2 "git e-mail is '$mail' (public in every commit) -> use your GitHub noreply e-mail: MULAI.cmd, option 3" }
+        else { Write-Ok 'git e-mail is the private GitHub noreply address' }
+    }
     $tiers = Read-Utf8File (Join-Path $script:Root 'bones/tiers.md')
     if ($tiers -match 'price_checked:\s*(\d{4}-\d{2}-\d{2})') {
         $age = ((Get-Date) - [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd', $null)).Days
-        if ($age -gt 90) { Write-Warn2 "prices in bones/tiers.md are $age days old -> re-check the official pages" } else { Write-Ok "prices checked $age days ago" }
+        if ($age -gt 60) { Write-Warn2 "prices/vendors in bones/tiers.md are $age days old -> run: bones.ps1 update (or ask the AI to re-check the official pages)" } else { Write-Ok "prices checked $age days ago" }
     }
     $exp = @(Get-ExpiredRules)
     if ($exp.Count -gt 0) { Write-Warn2 "rules past review-by: $($exp -join ', ') -> ask the owner: keep, change or delete (I7)" } else { Write-Ok 'no expired rules' }
@@ -174,7 +207,8 @@ function New-Worktree([string]$Name, [string]$Branch, [string]$From) {
 }
 
 function Invoke-Task {
-    if (-not $Opt.Number -or -not $Opt.Model) { throw 'Usage: bones.ps1 task <issue> --model <claude|codex|gemini|copilot>' }
+    if (-not $Opt.Number) { throw 'Usage: bones.ps1 task <issue> [--model <claude|codex|agy|copilot>]' }
+    if (-not $Opt.Model) { $Opt.Model = Get-TeamCli 'main' }
     $n = $Opt.Number
     $issue = gh issue view $n --json title,body,url | ConvertFrom-Json
     $branch = "issue-$n-" + (Get-Slug $issue.title)
@@ -191,10 +225,39 @@ Open a PR that closes #$n, fill the template (Done when, author model = $($Opt.M
     Start-Cli $Opt.Model $dir $prompt
 }
 
+function Get-TeamCli([string]$Role) {
+    $p = Get-Profile
+    $v = ''
+    if ($p.team) { $v = [string]$p.team.$Role }
+    if (-not $v) { if ($Role -eq 'main') { $v = 'claude' } else { $v = 'agy' } }
+    if ($v -eq 'gemini') { $v = 'agy' }
+    return $v
+}
+
+function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
+    $t = $CLIs[$Cli]; $exe = Get-CliExe $Cli
+    if (-not $exe) { return $null }
+    $a = @($t.review | ForEach-Object { if ($_ -eq '{prompt}') { $Instr } else { $_ } })
+    Push-Location $Dir
+    try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $out = (& $exe @a 2>&1 | Out-String); $code = $LASTEXITCODE; $ErrorActionPreference = $prev } finally { Pop-Location }
+    if ($code -ne 0 -or $out.Trim().Length -lt 40 -or $out -match '(?i)(usage limit|rate limit|quota|not signed in|not logged in|please run /login)') { Write-Warn2 "$($t.label) could not review (exit $code)"; return $null }
+    return $out.Trim()
+}
+
 function Invoke-Review {
-    if (-not $Opt.Number -or -not $Opt.Model) { throw 'Usage: bones.ps1 review <pr> --model <claude|codex|gemini|copilot>' }
+    if (-not $Opt.Number) { throw 'Usage: bones.ps1 review <pr> [--model <claude|codex|agy|copilot>] [-Interactive] [-Post]' }
     $n = $Opt.Number
     $pr = gh pr view $n --json title,body,url,headRefName,author | ConvertFrom-Json
+    # pick a reviewer whose vendor differs from the PR author (PR template line "Author model / CLI / vendor: ...")
+    $author = ''; if ($pr.body -match '(?im)^\s*-\s*Author model[^:]*:\s*([A-Za-z]+)') { $author = $Matches[1].ToLower() }
+    $authorVendor = ''; foreach ($k in $CLIs.Keys) { if ($author -eq $k -or $author -eq [string]$CLIs[$k].vendor) { $authorVendor = [string]$CLIs[$k].vendor } }
+    $cands = @(); if ($Opt.Model) { $cands += $Opt.Model }
+    $cands += (Get-TeamCli 'reviewer')
+    $p = Get-Profile; if ($p.team -and $p.team.models) { $cands += @($p.team.models.Keys) }
+    $cands = @($cands | Where-Object { $CLIs.Contains($_) } | Select-Object -Unique)
+    $rev = $cands | Where-Object { [string]$CLIs[$_].vendor -ne $authorVendor -and (Get-CliExe $_) } | Select-Object -First 1
+    $fallback = $false
+    if (-not $rev) { $rev = Get-TeamCli 'main'; $fallback = $true; Write-Warn2 "no reviewer from another vendor available -> fresh session of $rev (Solo rule)" }
     Push-Location $script:Root
     try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null } finally { Pop-Location }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
@@ -204,21 +267,136 @@ function Invoke-Review {
     $prompt = @"
 Use the reviewer skill. You are the REVIEWER of pull request #$n ($($pr.url)). You have not seen the author's session.
 Title: $($pr.title)
-Author model/vendor is stated in the PR body. If it is the same vendor as you ($($Opt.Model)), say so and stop.
+The PR branch is checked out in this folder; you may read any file. Do NOT edit files, run commands that change anything, or post anything.
 
 $($pr.body)
 
-Check the diff, the linked Issue, the tests and CI. Both are pasted below (taken $(Get-Date -Format 'yyyy-MM-dd HH:mm')), so you can review even without network.
-Write findings most-severe first and a verdict (approve / request changes). Show them to the owner.
-Post ONLY after the owner says yes, as a comment: gh pr review $n --comment --body-file <file>
-(GitHub does not allow approving or requesting changes on a PR opened from the same account; the owner merges.)
+Check the diff below against the linked Issue's "Done when", the tests and CI. Reply in the language of bones/profile.yaml owner.language.
+Format: a one-line verdict (approve / request changes), then findings most-severe first (file:line, what is wrong, how to fix), then what was good.
 
 --- gh pr checks $n ---
 $checks
 --- gh pr diff $n ---
 $diff
 "@
-    Start-Cli $Opt.Model $dir $prompt
+    Write-Utf8File (Join-Path $dir '.bones-review.md') $prompt
+    if ($Opt.Interactive) { Start-Cli $rev $dir ("Read the file .bones-review.md in this folder and follow it.") ; return }
+    $instr = 'Read the file .bones-review.md in the current folder and follow it exactly. Reply only with the review text.'
+    Write-Info "$($CLIs[$rev].label) is reviewing PR #$n (read-only, 1-5 minutes) ..."
+    $text = Get-ReviewText $rev $dir $instr
+    if (-not $text -and -not $fallback) {
+        $rev = Get-TeamCli 'main'; $fallback = $true
+        Write-Info "fallback: fresh read-only session of $($CLIs[$rev].label) ..."
+        $text = Get-ReviewText $rev $dir $instr
+    }
+    if (-not $text) { throw 'no reviewer could finish. Check sign-in / quota: bones.ps1 doctor' }
+    $note = ''; if ($fallback) { $note = ' (fallback: same vendor as the author, fresh session)' }
+    $body = "**Review by $($CLIs[$rev].label) - vendor $($CLIs[$rev].vendor)$note**`n`n$text`n`n_Posted with bones.ps1 review. The owner decides and merges._"
+    $out = Join-Path $script:Root "logs/review-$n.md"
+    Write-Utf8File $out $body
+    Write-Host ''; Write-Host $body; Write-Host ''
+    if ($Opt.Post) { Invoke-PostReview } else { Write-Ok "saved: logs/review-$n.md  ->  to post it as a PR comment: pwsh scripts/bones.ps1 post-review $n" }
+}
+
+function Invoke-PostReview {
+    if (-not $Opt.Number) { throw 'Usage: bones.ps1 post-review <pr>' }
+    $f = Join-Path $script:Root "logs/review-$($Opt.Number).md"
+    if (-not (Test-Path $f)) { throw "no saved review: run bones.ps1 review $($Opt.Number) first" }
+    gh pr review $Opt.Number --comment --body-file $f | Out-Host
+    if ($LASTEXITCODE -eq 0) { Write-Ok "review posted on PR #$($Opt.Number). The owner reads it and clicks Merge (or asks for changes)." }
+}
+
+function Invoke-Go {
+    $p = Get-Profile
+    Push-Location $script:Root
+    try { git pull --ff-only --quiet 2>$null } catch { } finally { Pop-Location }
+    $lang = [string]$p.owner.language
+    $cli = Get-TeamCli 'main'
+    $done = ($p.interview_done -eq $true) -and (Test-Path (Join-Path $script:Root 'bones/profile.yaml'))
+    if (-not $done) {
+        $msg = if ($lang -eq 'id') { 'Profil proyek belum ada. Minta saya menjalankan MULAI.cmd, atau jalankan skill interview. Pandu saya penuh dalam Bahasa Indonesia; saya tidak membaca dokumen.' } else { 'The project profile is missing. Ask me to run START.cmd, or run the interview skill. Guide me fully; I do not read documents.' }
+    } elseif ($Opt.First) {
+        $msg = if ($lang -eq 'id') { 'Proyek baru saja disiapkan oleh MULAI (profil dan Issue #1 sudah ada). Sapa saya singkat, jelaskan dalam 3 baris apa yang akan kita lakukan, tunjukkan gim contoh, lalu mulai Issue #1 bersama saya. Pandu saya penuh langkah demi langkah dalam Bahasa Indonesia; saya tidak membaca dokumen.' } else { 'START just set up this project (profile and Issue #1 exist). Greet me briefly, explain in 3 lines what we will do, show the sample game, then start Issue #1 with me. Guide me fully step by step; I do not read documents.' }
+    } else {
+        $msg = if ($lang -eq 'id') { 'Lanjutkan proyek gim saya: apa selanjutnya? Katakan di mana kita sekarang dan satu langkah berikutnya. Pandu saya penuh dalam Bahasa Indonesia.' } else { 'Continue my game project: what now? Tell me where we are and the one next step. Guide me fully.' }
+    }
+    $ui = [string]$p.ui; if (-not $ui) { $ui = 'app' }
+    $app = ''; if ($p.team) { $app = [string]$p.team.app }
+    if ($ui -eq 'app' -and $app -and $Apps.Contains($app) -and (Open-MainApp $app)) {
+        try { Set-Clipboard -Value $msg } catch { }
+        $how = [string]$Apps[$app].howto.en; $tip = 'Your first message is copied.'
+        if ($lang -eq 'id') { $how = [string]$Apps[$app].howto.id; $tip = 'Pesan pembuka sudah disalin.' }
+        Write-Host ''
+        Write-Host "  $tip $how" -ForegroundColor Green
+        Write-Host "  Folder: $($script:Root)" -ForegroundColor Green
+        if ($lang -eq 'id') { Write-Info 'Lebih suka jendela terminal? ketik:  pwsh scripts/bones.ps1 ui terminal   (kembali: ui app)' } else { Write-Info 'Prefer a terminal window? type:  pwsh scripts/bones.ps1 ui terminal   (back: ui app)' }
+        return
+    }
+    Start-Cli $cli $script:Root $msg
+}
+
+function Open-MainApp([string]$App) {
+    if ($App -eq 'claude_app' -and (Get-CliExe 'claude')) {
+        Push-Location $script:Root
+        try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & (Get-CliExe 'claude') --desktop *> $null; $ok = ($LASTEXITCODE -eq 0); $ErrorActionPreference = $prev } finally { Pop-Location }
+        if ($ok) { return $true }
+    }
+    $t = $Apps[$App]
+    foreach ($p in @($t.paths | Where-Object { $_ })) { $x = [Environment]::ExpandEnvironmentVariables($p); if (Test-Path $x) { $exe = Get-ChildItem $x -Filter 'claude.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1; if ($exe) { Start-Process $exe.FullName; return $true } } }
+    try { $sa = Get-StartApps -ErrorAction Stop | Where-Object { $_.Name -eq $t.startmenu -or $_.Name -like "$($t.startmenu) *" } | Select-Object -First 1 } catch { $sa = $null }
+    if ($sa) { Start-Process "shell:AppsFolder\$($sa.AppID)"; return $true }
+    return $false
+}
+
+function Invoke-Tier {
+    $setup = Join-Path $script:Root 'bones/setup/setup.ps1'
+    if ($Opt.NewWindow) { Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', $setup, '-Change'; Write-Ok 'MULAI opened in a new window (change tier / subscription). Follow it there.'; return }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $setup -Change
+}
+
+function Invoke-Update {
+    $repo = [string]$Vendors.kit_repo
+    $cur = (Read-Utf8File (Join-Path $script:Root 'bones/KIT_VERSION')).Trim()
+    $tag = (gh release view --repo $repo --json tagName --jq .tagName 2>$null | Out-String).Trim()
+    if (-not $tag) { throw "cannot read the latest release of $repo (internet / gh auth login?)" }
+    if ($tag.TrimStart('v') -eq $cur) { Write-Ok "kit is up to date ($tag)"; return }
+    Push-Location $script:Root
+    try { $origin = (git remote get-url origin 2>$null | Out-String).Trim() } finally { Pop-Location }
+    if ($origin -match [regex]::Escape($repo)) { throw 'this is the kit repository itself; update is for game repositories made from the template' }
+    Write-Info "updating kit $cur -> $tag"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "bones_update_$tag"
+    if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    $zip = Join-Path $tmp 'kit.zip'
+    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/archive/refs/tags/$tag.zip" -OutFile $zip
+    Expand-Archive -Path $zip -DestinationPath (Join-Path $tmp 'x')
+    $src = (Get-ChildItem -Directory (Join-Path $tmp 'x') | Select-Object -First 1).FullName
+    $list = @((Read-Utf8File (Join-Path $src 'bones/kit_files.txt')) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+    $branch = "kit-update-$tag"
+    $dir = New-Worktree $branch $branch 'origin/main'
+    foreach ($rel in $list) {
+        $from = Join-Path $src $rel; $to = Join-Path $dir $rel
+        if (Test-Path $from -PathType Container) {
+            # merge (never deletes your own extra files, e.g. an extra workflow)
+            New-Item -ItemType Directory -Force -Path $to | Out-Null
+            Copy-Item -Recurse -Force (Join-Path $from '*') $to
+        } elseif (Test-Path $from) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+            Copy-Item -Force $from $to
+        }
+    }
+    foreach ($gone in @('.gemini')) { $g = Join-Path $dir $gone; if (Test-Path $g) { Remove-Item -Recurse -Force $g } }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'scripts/bones.ps1') sync | Out-Host
+    Push-Location $dir
+    try {
+        git add -A | Out-Null
+        git commit -q -m "Update obsidian-bones kit to $tag"
+        git push -q -u origin $branch
+        $bodyFile = Join-Path $tmp 'pr.md'
+        Write-Utf8File $bodyFile "Updates the obsidian-bones kit from $cur to $tag (scripts, setup, skills, rules, workflows).`nNot touched: game/, docs/, assets/, your profile and budgets.`nRelease notes: https://github.com/$repo/releases/tag/$tag`n`n## Owner`nAsk your AI to explain this PR, then click Merge. If your profile uses a tool that no longer works, run MULAI.cmd -> 2 after merging."
+        gh pr create --title "Update kit to $tag" --body-file $bodyFile --head $branch | Out-Host
+    } finally { Pop-Location }
+    Write-Ok "kit update is a pull request now. Merge it to finish; nothing in game/ or docs/ changed."
 }
 
 function Invoke-Status {
@@ -284,6 +462,10 @@ function Invoke-Disclosure {
 }
 
 switch ($Command.ToLower()) {
+    'go'         { Invoke-Go }
+    'tier'       { Invoke-Tier }
+    'update'     { Invoke-Update }
+    'post-review' { Invoke-PostReview }
     'init' {
         Write-Host 'obsidian-bones init' -ForegroundColor Cyan
         $p = Join-Path $script:Root 'bones/profile.yaml'
@@ -295,9 +477,7 @@ switch ($Command.ToLower()) {
         Invoke-Sync
         $fails = Invoke-Doctor
         Write-Host ''
-        Write-Host 'Next: open your AI tool IN THIS FOLDER and type:  start the interview' -ForegroundColor Cyan
-        Write-Info '  Claude Code: claude    Codex: codex    Gemini CLI: gemini    Copilot CLI: copilot'
-        Write-Info '  No CLI? Use the web prompts in bones/web/README.md'
+        Write-Host 'Next: double-click LANJUT.cmd / CONTINUE.cmd (opens your AI guide here).' -ForegroundColor Cyan
         if ($fails -gt 0) { exit 1 }
     }
     'doctor'     { if ((Invoke-Doctor) -gt 0) { exit 1 } }
@@ -310,6 +490,17 @@ switch ($Command.ToLower()) {
     'bench'      { if (-not (Invoke-Bench)) { exit 1 } }
     'soak'       { if (-not (Invoke-Soak)) { exit 1 } }
     'disclosure' { Invoke-Disclosure }
+    'ui'         {
+        $m = [string]($restArr | Where-Object { $_ -match '^(app|terminal|aplikasi)$' } | Select-Object -First 1)
+        if (-not $m) { throw 'Usage: bones.ps1 ui <app|terminal>' }
+        if ($m -eq 'aplikasi') { $m = 'app' }
+        $p = Join-Path $script:Root 'bones/profile.yaml'
+        if (-not (Test-Path $p)) { throw 'no bones/profile.yaml yet: run MULAI.cmd' }
+        $t = Read-Utf8File $p
+        if ($t -match '(?m)^ui:') { $t = [regex]::Replace($t, '(?m)^ui:.*$', "ui: $m") } else { $t = $t.TrimEnd() + "`nui: $m`n" }
+        Write-Utf8File $p $t
+        Write-Ok "ui: $m  (LANJUT.cmd opens the $m next time; switch again any time)"
+    }
     'mode'       {
         $m = [string]($restArr | Where-Object { $_ -match '^(auto|manual|otomatis|automatic)$' } | Select-Object -First 1)
         if (-not $m) { throw 'Usage: bones.ps1 mode <auto|manual>' }
@@ -323,5 +514,5 @@ switch ($Command.ToLower()) {
     }
     'play'       { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '--path', (Join-Path $script:Root 'game'); Write-Ok 'game window started' }
     'editor'     { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '-e', '--path', (Join-Path $script:Root 'game'); Write-Ok 'Godot editor started' }
-    default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 18 | Select-Object -Skip 1 | Out-String) }
+    default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 24 | Select-Object -Skip 1 | Out-String) }
 }

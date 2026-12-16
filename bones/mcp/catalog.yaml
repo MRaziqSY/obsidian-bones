@@ -1,5 +1,5 @@
 # Canonical MCP catalog (K9). `pwsh scripts/bones.ps1 stage <n>` / `sync` generate every client's config from this file:
-#   Claude Code + Copilot CLI: .mcp.json | Gemini CLI: .gemini/settings.json | Codex: .codex/config.toml | VS Code: .vscode/mcp.json
+#   Claude Code + Copilot CLI: .mcp.json | Antigravity CLI: .agents/mcp_config.json (stdio only) | Codex: .codex/config.toml | VS Code: .vscode/mcp.json
 # Format: simple YAML subset (nested maps, inline lists). Formats verified 2026-12-16 from official docs.
 # A server is ON when the current stage is in `stages` AND (default is true OR its name is in profile `mcp_extra`).
 checked: 2026-12-16

@@ -1,6 +1,6 @@
 # Web mode (no CLI): use any AI chat in the browser
 
-For the Zero tier or when you cannot install a CLI. You work through GitHub's website (Issues, edit files, Pull Requests)
+Backup mode, for when you cannot install a CLI or desktop app (any chat plan works). You work through GitHub's website (Issues, edit files, Pull Requests)
 and paste these prompts into a NEW chat in ChatGPT, Claude, Gemini or Copilot. Honest limits: no MCP automation, no parallel
 worktrees, no bots. Godot must still be installed to play the game (MULAI.cmd installs it).
 

@@ -1,157 +1,243 @@
-# obsidian-bones setup for Windows 10/11 (started by MULAI.cmd / START.cmd). Works in Windows PowerShell 5.1.
-# 1) language + tier  2) DOWNLOAD CHECKLIST: what is installed / missing for your tier
-# 3) install missing tools AUTOMATICALLY (winget/npm, recommended) or MANUALLY with step-by-step guidance
-# 4) the checklist is shown again; the game project starts ONLY when every required item is ticked
-# 5) GitHub login, your own repo from the template (if you came from Download ZIP), bones.ps1 init
-# Test without installing anything:  setup.ps1 -Simulate "godot,gemini"   (pretends those are missing, never installs)
-param([string]$Simulate = '')
+# obsidian-bones MULAI / START for Windows 10/11 (Windows PowerShell 5.1 or PowerShell 7). ASCII only.
+# New project:  1) language + tier  2) download checklist (automatic or manual, switch any time)  3) GitHub + AI sign-in, each AI must answer "OK"
+#               4) short interview (no AI quota, resumable)  5) your own repo in %USERPROFILE%\Games, profile, Issue #1, Desktop shortcut, AI guide opens
+# Existing project (run MULAI inside your game repo): continue / change tier or subscription / check tools / update the kit.
+# Tests:  setup.ps1 -Simulate all -Answers scripts\tests\setup_answers_id.txt -OutDir <folder>   (installs nothing, signs in nowhere)
+param([string]$Simulate = '', [string]$Answers = '', [string]$OutDir = '', [switch]$Change)
 $ErrorActionPreference = 'Continue'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Root = (Resolve-Path (Join-Path $Here '..\..')).Path
+. (Join-Path $Here '..\..\scripts\lib\common.ps1')
+$Root = $script:Root
 $LogDir = Join-Path $Root 'logs'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 try { Start-Transcript -Path (Join-Path $LogDir 'setup_log.txt') -Append | Out-Null } catch { }
+$V = (Read-Utf8File (Join-Path $Root 'bones\vendors.json')) | ConvertFrom-Json
+$KitVersion = (Read-Utf8File (Join-Path $Root 'bones\KIT_VERSION')).Trim()
 $SimMissing = @($Simulate -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $DryRun = $SimMissing.Count -gt 0
+if ($SimMissing -contains 'all') { $SimMissing = @(@($V.base) + @($V.tools.PSObject.Properties.Name) | Select-Object -Unique) }
 
-# ---------------- texts (Indonesian / English) ----------------
+# ---------------- answers: keyboard, or a file (tests / CI) ----------------
+$script:AnsQ = $null
+if ($Answers) {
+    $script:AnsQ = New-Object System.Collections.Queue
+    foreach ($l in ((Read-Utf8File $Answers) -split "`n")) { $l = $l.TrimEnd("`r"); if ($l.StartsWith('#')) { continue }; $script:AnsQ.Enqueue($l) }
+}
+function Ask([string]$q, [string]$def) {
+    if ($null -ne $script:AnsQ) {
+        $a = ''; if ($script:AnsQ.Count -gt 0) { $a = [string]$script:AnsQ.Dequeue() }
+        Write-Host "$q [$def] > $a"
+    } else { $a = Read-Host "$q [$def]" }
+    if ([string]::IsNullOrWhiteSpace($a)) { return $def }
+    return $a.Trim()
+}
+function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
+function Step([string]$m) { Say ''; Say ('=' * 70) 'DarkCyan'; Say $m 'Cyan'; Say ('=' * 70) 'DarkCyan' }
+function Pause-End { if ($null -eq $script:AnsQ) { Read-Host $T.enter | Out-Null } }
+function Stop-Setup([int]$code) { try { Stop-Transcript | Out-Null } catch { }; exit $code }
+
+# ---------------- texts ----------------
 $TX = @{
  id = @{
-  title = '=== obsidian-bones: persiapan ==='; tierq = 'Tier biaya? 1 = Zero ($0, gratis total)   2 = Normal (~$20/bulan)   3 = Magnum (~$220+/bulan)   [detail: bones/tiers.md]'
-  pick = 'Pilih 1, 2 atau 3'; subq = 'Langganan apa yang Anda punya? 1 = Claude Pro/Max  2 = ChatGPT Plus/Pro  3 = Google AI Pro'
+  title = 'obsidian-bones - MULAI'; steps = 'Langkahnya: 1 pilih tier  2 pasang alat  3 login  4 wawancara singkat  5 proyek dibuat dan AI pemandu terbuka. Sekitar 20-60 menit (tergantung internet).'
+  s1 = 'LANGKAH 1/5 - Tier biaya'; s2 = 'LANGKAH 2/5 - Daftar periksa unduhan'; s3 = 'LANGKAH 3/5 - Login (GitHub dan AI)'; s4 = 'LANGKAH 4/5 - Wawancara singkat (tanpa memakai kuota AI)'; s5 = 'LANGKAH 5/5 - Membuat proyek gim Anda'
+  tierq = 'Tier?  1 = Normal (satu langganan AI, sekitar $20/bulan) - disarankan   2 = Magnum (Claude Max + ChatGPT Pro, sekitar $220+/bulan)'
+  tiernote = 'Kenapa tidak ada tier gratis: kuota AI gratis sekarang terlalu kecil untuk membuat gim (bisa habis di tengah wawancara).'
+  magq = 'Aplikasi utama (tempat Anda mengobrol dengan AI)?  1 = Claude Desktop   2 = ChatGPT (Codex)  - bisa ditukar kapan saja lewat MULAI -> 2'
+  pick = 'Pilih nomor'; subq = 'Langganan AI apa yang Anda pakai?  1 = Claude Pro/Max (disarankan)  2 = ChatGPT Plus/Pro  3 = Google AI Pro  4 = belum punya'
+  nosub = 'Tanpa langganan, AI pemandu tidak bisa bekerja. Halaman langganan Claude Pro dibuka di browser. Anda boleh lanjut memasang alat dulu; login Claude nanti setelah berlangganan.'
+  team = 'Tim AI Anda'; main = 'pekerja utama'; rev = 'peninjau (vendor lain, gratis)'
   list = 'DAFTAR PERIKSA UNDUHAN (wajib untuk tier Anda)'; opt = 'Opsional'; have = 'sudah ada'; miss = 'BELUM ADA'
-  allok = 'Semua yang wajib sudah terpasang. Proyek gim boleh dimulai.'
-  howq = 'Pasang yang BELUM ADA dengan cara apa?  1/o = OTOMATIS (disarankan; skrip mengunduh & memasang sendiri)   2/m = MANUAL (saya pandu langkah demi langkah)'
+  allok = 'Semua yang wajib sudah terpasang.'
+  howq = 'Pasang yang BELUM ADA dengan cara apa?  1/o = OTOMATIS (disarankan)   2/m = MANUAL (saya pandu langkah demi langkah)'
   yes = 'Setiap kali Windows bertanya "Do you want to allow this app to make changes?", klik Yes.'
   switch = 'Jalur bisa ditukar KAPAN SAJA, sepuasnya: ketik o = OTOMATIS atau m = MANUAL di setiap pertanyaan.'
   afterAuto = 'Belum terpasang. m = panduan MANUAL, o = coba OTOMATIS lagi, s = lewati'
   afterMan = 'Enter/c = cek ulang setelah selesai, o = pasang OTOMATIS sekarang, s = lewati'
-  inst = 'memasang'; man = 'PANDUAN MANUAL'; done = 'Sudah selesai? Tekan Enter untuk memeriksa ulang (ketik s untuk melewati butir ini)'
-  still = 'Masih ada butir wajib yang BELUM ADA:'; again = 'Pilih: 1/o = OTOMATIS   2/m = MANUAL   3 = keluar (jalankan MULAI.cmd lagi nanti)'
-  gate = 'Proyek gim belum dimulai karena daftar periksa belum lengkap. Jalankan MULAI.cmd lagi setelah memasang.'
-  optq = 'Pasang juga (opsional)?'; noWinget = 'winget (App Installer) belum ada. Microsoft Store akan terbuka pada "App Installer": klik Get/Update, lalu jalankan MULAI.cmd lagi. Atau pilih 2 (MANUAL).'
-  ghlogin = 'Login GitHub: kode muncul di bawah, browser terbuka; tempel kode lalu klik Authorize. Belum punya akun? Buat dulu di https://github.com/signup (gratis).'
-  zip = 'Folder ini berasal dari Download ZIP. Sekarang kita buat repo gim MILIK ANDA dari template.'
-  name = 'Nama repo gim Anda (huruf, angka, tanda hubung)'; priv = 'Jadikan privat? (disarankan sampai demo publik pertama) (y/n)'
-  repoFail = 'Repo gagal dibuat/di-clone. Baca logs\setup_log.txt.'; repoAt = 'Repo Anda ada di:'
-  fin = 'Selesai. Buka terminal di folder repo, jalankan AI Anda (mis. gemini), lalu ketik: mulai wawancara'
-  startq = 'Buka AI pemandu sekarang di jendela baru? AI akan memandu SEMUA langkah berikutnya (y/n)'
-  firstmsg = 'mulai wawancara. Pandu saya penuh langkah demi langkah dalam Bahasa Indonesia; saya tidak membaca panduan PDF.'
-  started = 'Jendela AI terbuka. Bila diminta login, ikuti petunjuknya; setelah itu cukup jawab pertanyaan AI.'
-  openurl = 'Buka (browser terbuka otomatis):'; enter = 'Tekan Enter untuk menutup'; ok = 'berhasil bila'; sim = '[SIMULASI] tidak ada yang dipasang; butir ini pura-pura belum ada:'
+  inst = 'memasang'; man = 'PANDUAN MANUAL'; still = 'Masih ada butir wajib yang BELUM ADA:'
+  again = 'Pilih: 1/o = OTOMATIS   2/m = MANUAL   3 = keluar (jalankan MULAI.cmd lagi nanti)'
+  gate = 'Proyek gim belum dimulai karena daftar periksa belum lengkap. Jalankan MULAI.cmd lagi setelah memasang; yang sudah terpasang tidak diulang.'
+  optq = 'Pasang juga (opsional)?'; noWinget = 'winget (App Installer) belum ada. Microsoft Store terbuka pada "App Installer": klik Get/Update, lalu jalankan MULAI.cmd lagi. Atau pilih m (MANUAL).'
+  oldq = 'sudah tidak bisa dipakai. Hapus dari komputer ini? (y/n)'
+  ghlogin = 'Login GitHub: kode muncul di bawah dan browser terbuka; tempel kode lalu klik Authorize. Belum punya akun? Buat dulu di https://github.com/signup (gratis).'
+  gitid = 'Identitas Git diatur dengan email samaran GitHub (noreply), jadi email asli Anda tidak pernah masuk ke repo.'
+  ailogin = 'Login {0} memakai {1}. Browser akan terbuka; selesaikan login di sana, lalu kembali ke jendela ini.'
+  cplogin = 'Copilot terbuka di jendela ini: ketik /login lalu Enter, ikuti langkahnya, lalu ketik /exit.'
+  smoke = 'menguji: {0} diminta menjawab "OK" ...'; smokeok = '{0} menjawab. Siap dipakai.'
+  smokebad = '{0} belum menjawab (belum login, belum berlangganan, atau kuota habis).'
+  retry = 'Enter = login dan uji lagi, s = lewati'
+  skiprev = 'Dilewati: tinjauan PR akan memakai AI utama dalam sesi baru (tetap aman, hanya kurang beragam).'
+  skipmain = 'Dilewati: AI pemandu belum bisa dipakai. Setelah login/berlangganan, jalankan MULAI.cmd lagi (pilih 3).'
+  resume = 'Wawancara sebelumnya berhenti di pertanyaan {0}. Lanjutkan dari situ? (y = lanjut, n = ulang dari awal)'
+  q_name = 'Nama yang tampil sebagai pembuat gim (boleh nama samaran)'
+  q_pitch = 'Ide gim Anda dalam satu kalimat, misalnya: Kamu adalah penjaga mercusuar yang harus menyalakan pantai sebelum badai. (Belum ada ide? tekan Enter; AI akan membantu.)'
+  q_dim = 'Gim 2D atau 3D?  1 = 2D (paling mudah untuk gim pertama)   2 = 3D'
+  q_genre = 'Jenis gim? Ketik nomor (boleh dua, mis. 1,3)'
+  q_plat = 'Dimainkan di mana?  1 = Windows   2 = Windows + Web (teman bisa mencoba di browser)   3 = Windows + Linux + Web'
+  q_hours = 'Berapa jam per minggu Anda bisa mengerjakan gim ini?'
+  q_weeks = 'Versi pertama yang bisa dimainkan ditargetkan berapa minggu lagi?'
+  q_exp = 'Pengalaman dengan Git dan kode?  1 = belum pernah   2 = sedikit   3 = banyak'
+  q_assets = 'Gambar dan suara dari mana?  1 = campuran (paket gratis CC0 + AI + buatan sendiri)   2 = buatan sendiri   3 = AI'
+  q_mode = 'Cara kerja AI?  1 = OTOMATIS (AI mengerjakan, Anda menyetujui)   2 = MANUAL (AI menjelaskan, Anda yang mengerjakan)  - bisa ditukar kapan saja'
+  q_forbid = 'Kata yang TIDAK BOLEH muncul di publik (nama asli, nomor induk, sekolah, alamat), pisahkan dengan koma. Disimpan privat. Boleh kosong'
+  q_priv = 'Repo gim dibuat privat? (disarankan sampai demo publik pertama) (y/n)'
+  q_repo = 'Nama proyek/folder gim (huruf kecil, angka, tanda hubung)'
+  expect = 'Target realistis gim pertama: 1 mekanik inti, 1 level atau arena, bisa menang dan kalah, menu sederhana. Dengan {0} jam/minggu, versi pertama yang bisa dimainkan sekitar {1} minggu lagi. Setelah itu baru diperbesar.'
+  taken = 'Nama itu sudah dipakai di GitHub atau di folder Games. Pilih nama lain.'
+  creating = 'Membuat repo GitHub milik Anda dari template ...'; repoFail = 'Repo gagal dibuat. Baca logs\setup_log.txt, lalu jalankan MULAI.cmd lagi (jawaban wawancara tersimpan).'
+  shortcut = 'Shortcut Desktop dibuat'; zipnote = 'Folder unduhan ini sudah tidak diperlukan dan boleh dihapus. Proyek Anda ada di:'
+  done1 = 'SELESAI. Proyek gim Anda:'; done2 = 'Besok dan seterusnya: klik dua kali shortcut "{0}" di Desktop (atau LANJUT.cmd di folder proyek). AI langsung memandu dari posisi terakhir.'
+  startq = 'Buka AI pemandu sekarang? (y/n)'; started = 'AI pemandu terbuka di jendela baru. Cukup ikuti dan jawab pertanyaannya.'
+  menu = 'Proyek ini sudah disiapkan. Pilih:  1 = lanjutkan (buka AI pemandu)  2 = ganti tier / langganan  3 = periksa dan pasang alat yang kurang  4 = update kit ke versi terbaru  5 = keluar'
+  found = 'Proyek dari MULAI sebelumnya sudah ada di: {0}. Buka AI pemandunya sekarang? (y/n)'
+  chdone = 'Tier/langganan diganti dan disimpan. AI pemandu memakai tim baru mulai sesi berikutnya.'
+  enter = 'Tekan Enter untuk menutup'; openurl = 'Buka (browser terbuka otomatis):'; ok = 'berhasil bila'
+  sim = '[SIMULASI] tidak ada yang dipasang atau login; butir ini pura-pura belum ada:'
  }
  en = @{
-  title = '=== obsidian-bones setup ==='; tierq = 'Budget tier? 1 = Zero ($0, fully free)   2 = Normal (~$20/month)   3 = Magnum (~$220+/month)   [details: bones/tiers.md]'
-  pick = 'Choose 1, 2 or 3'; subq = 'Which subscription do you have? 1 = Claude Pro/Max  2 = ChatGPT Plus/Pro  3 = Google AI Pro'
+  title = 'obsidian-bones - START'; steps = 'Steps: 1 pick a tier  2 install tools  3 sign in  4 short interview  5 your project is created and the AI guide opens. About 20-60 minutes (depends on your internet).'
+  s1 = 'STEP 1/5 - Budget tier'; s2 = 'STEP 2/5 - Download checklist'; s3 = 'STEP 3/5 - Sign in (GitHub and AI)'; s4 = 'STEP 4/5 - Short interview (uses no AI quota)'; s5 = 'STEP 5/5 - Creating your game project'
+  tierq = 'Tier?  1 = Normal (one AI subscription, about $20/month) - recommended   2 = Magnum (Claude Max + ChatGPT Pro, about $220+/month)'
+  tiernote = 'Why there is no free tier: free AI quotas are now too small to build a game (they can run out during the interview).'
+  magq = 'Main app (where you talk to the AI)?  1 = Claude Desktop   2 = ChatGPT (Codex)  - switch any time with START -> 2'
+  pick = 'Choose a number'; subq = 'Which AI subscription do you use?  1 = Claude Pro/Max (recommended)  2 = ChatGPT Plus/Pro  3 = Google AI Pro  4 = none yet'
+  nosub = 'Without a subscription the AI guide cannot work. The Claude Pro page opens in your browser. You may install the tools first and sign in to Claude after subscribing.'
+  team = 'Your AI team'; main = 'main worker'; rev = 'reviewer (other vendor, free)'
   list = 'DOWNLOAD CHECKLIST (required for your tier)'; opt = 'Optional'; have = 'installed'; miss = 'MISSING'
-  allok = 'Everything required is installed. The game project may start.'
-  howq = 'Install the MISSING items how?  1/o = AUTOMATIC (recommended; the script downloads & installs)   2/m = MANUAL (I guide you step by step)'
+  allok = 'Everything required is installed.'
+  howq = 'Install the MISSING items how?  1/o = AUTOMATIC (recommended)   2/m = MANUAL (I guide you step by step)'
   yes = 'Whenever Windows asks "Do you want to allow this app to make changes?", click Yes.'
   switch = 'You can switch ANY TIME, as often as you like: type o = AUTOMATIC or m = MANUAL at every prompt.'
   afterAuto = 'Still missing. m = MANUAL guide, o = try AUTOMATIC again, s = skip'
   afterMan = 'Enter/c = check again when done, o = install AUTOMATICALLY now, s = skip'
-  inst = 'installing'; man = 'MANUAL GUIDE'; done = 'Finished? Press Enter to check again (type s to skip this item)'
-  still = 'Required items still MISSING:'; again = 'Choose: 1/o = AUTOMATIC   2/m = MANUAL   3 = quit (run MULAI.cmd again later)'
-  gate = 'The game project did not start because the checklist is incomplete. Run MULAI.cmd again after installing.'
-  optq = 'Also install (optional)?'; noWinget = 'winget (App Installer) is missing. The Microsoft Store opens on "App Installer": click Get/Update, then run MULAI.cmd again. Or choose 2 (MANUAL).'
-  ghlogin = 'GitHub login: a code appears below and your browser opens; paste the code and click Authorize. No account? Create one first at https://github.com/signup (free).'
-  zip = 'This folder came from Download ZIP. Now we create YOUR game repository from the template.'
-  name = 'Name for your game repository (letters, digits, dashes)'; priv = 'Make it private? (recommended until your first public demo) (y/n)'
-  repoFail = 'Could not create or clone the repository. Read logs\setup_log.txt.'; repoAt = 'Your repository is in:'
-  fin = 'Done. Open a terminal in your repo folder, start your AI (e.g. gemini), then type: start the interview'
-  startq = 'Open the AI guide now in a new window? It will guide you through EVERY next step (y/n)'
-  firstmsg = 'start the interview. Guide me fully step by step; I will not read the PDF guide.'
-  started = 'The AI window is open. If it asks you to sign in, follow it; after that just answer its questions.'
-  openurl = 'Open (the browser opens automatically):'; enter = 'Press Enter to close'; ok = 'success when'; sim = '[SIMULATION] nothing is installed; these items pretend to be missing:'
+  inst = 'installing'; man = 'MANUAL GUIDE'; still = 'Required items still MISSING:'
+  again = 'Choose: 1/o = AUTOMATIC   2/m = MANUAL   3 = quit (run START.cmd again later)'
+  gate = 'The game project did not start because the checklist is incomplete. Run START.cmd again after installing; installed items are not repeated.'
+  optq = 'Also install (optional)?'; noWinget = 'winget (App Installer) is missing. The Microsoft Store opens on "App Installer": click Get/Update, then run START.cmd again. Or choose m (MANUAL).'
+  oldq = 'no longer works. Remove it from this computer? (y/n)'
+  ghlogin = 'GitHub sign-in: a code appears below and your browser opens; paste the code and click Authorize. No account? Create one at https://github.com/signup (free).'
+  gitid = 'Git identity set with your GitHub private (noreply) e-mail, so your real e-mail never enters the repo.'
+  ailogin = 'Sign in to {0} with {1}. Your browser opens; finish there, then come back to this window.'
+  cplogin = 'Copilot opens in this window: type /login and Enter, follow the steps, then type /exit.'
+  smoke = 'testing: asking {0} to answer "OK" ...'; smokeok = '{0} answered. Ready.'
+  smokebad = '{0} did not answer (not signed in, no subscription, or quota used up).'
+  retry = 'Enter = sign in and test again, s = skip'
+  skiprev = 'Skipped: PR reviews will use the main AI in a fresh session (still safe, just less diverse).'
+  skipmain = 'Skipped: the AI guide cannot work yet. After signing in / subscribing, run START.cmd again (choose 3).'
+  resume = 'The previous interview stopped at question {0}. Continue from there? (y = continue, n = start over)'
+  q_name = 'Name shown as the game author (a nickname is fine)'
+  q_pitch = 'Your game idea in one sentence, e.g.: You are a lighthouse keeper who must relight the coast before the storm. (No idea yet? press Enter; the AI will help.)'
+  q_dim = '2D or 3D game?  1 = 2D (easiest for a first game)   2 = 3D'
+  q_genre = 'Kind of game? Type a number (up to two, e.g. 1,3)'
+  q_plat = 'Where will it run?  1 = Windows   2 = Windows + Web (friends can try it in a browser)   3 = Windows + Linux + Web'
+  q_hours = 'How many hours per week can you work on this game?'
+  q_weeks = 'In how many weeks should the first playable version be ready?'
+  q_exp = 'Experience with Git and code?  1 = none   2 = some   3 = a lot'
+  q_assets = 'Where do images and sounds come from?  1 = mixed (free CC0 packs + AI + your own)   2 = your own   3 = AI'
+  q_mode = 'How should the AI work?  1 = AUTOMATIC (the AI does it, you approve)   2 = MANUAL (the AI explains, you do it)  - switch any time'
+  q_forbid = 'Words that must NEVER appear in public (real name, ID numbers, school, address), comma-separated. Stored privately. May be empty'
+  q_priv = 'Make the game repository private? (recommended until your first public demo) (y/n)'
+  q_repo = 'Project/folder name (lowercase letters, digits, dashes)'
+  expect = 'Realistic first game: 1 core mechanic, 1 level or arena, you can win and lose, a simple menu. With {0} h/week the first playable version is about {1} weeks away. Grow it after that.'
+  taken = 'That name is already used on GitHub or in your Games folder. Choose another.'
+  creating = 'Creating YOUR GitHub repository from the template ...'; repoFail = 'Could not create the repository. Read logs\setup_log.txt, then run START.cmd again (your interview answers are saved).'
+  shortcut = 'Desktop shortcut created'; zipnote = 'This download folder is no longer needed and may be deleted. Your project is in:'
+  done1 = 'DONE. Your game project:'; done2 = 'From tomorrow on: double-click the "{0}" shortcut on your Desktop (or CONTINUE.cmd in the project folder). The AI guides you from where you stopped.'
+  startq = 'Open the AI guide now? (y/n)'; started = 'The AI guide opened in a new window. Just follow it and answer its questions.'
+  menu = 'This project is already set up. Choose:  1 = continue (open the AI guide)  2 = change tier / subscription  3 = check and install missing tools  4 = update the kit  5 = quit'
+  found = 'A project from an earlier START run exists in: {0}. Open its AI guide now? (y/n)'
+  chdone = 'Tier/subscription changed and saved. The AI guide uses the new team from its next session.'
+  enter = 'Press Enter to close'; openurl = 'Open (the browser opens automatically):'; ok = 'success when'
+  sim = '[SIMULATION] nothing is installed or signed in; these items pretend to be missing:'
  }
 }
 
-function Say([string]$m, [string]$c = 'Gray') { Write-Host $m -ForegroundColor $c }
-function AskDef([string]$q, [string]$def) { $a = Read-Host "$q [$def]"; if ([string]::IsNullOrWhiteSpace($a)) { return $def }; return $a.Trim() }
-function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + (Join-Path $env:APPDATA 'npm') }
+# ---------------- tools ----------------
 function Has([string]$exe) { return [bool](Get-Command $exe -ErrorAction SilentlyContinue) }
-function Find-GodotExe {
-    if (Has 'godot') { return (Get-Command godot).Source }
-    foreach ($dir in @((Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'), (Join-Path $env:LOCALAPPDATA 'Programs\Godot'), 'C:\Godot')) {
-        if (-not (Test-Path $dir)) { continue }
-        $hit = Get-ChildItem -Path $dir -Filter 'Godot_v4*_win64*.exe' -Recurse -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-        if ($hit) { return $hit.FullName }
+function Refresh-Path {
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + (Join-Path $env:APPDATA 'npm')
+}
+function Add-UserPath([string]$dir) {
+    $dir = [Environment]::ExpandEnvironmentVariables($dir)
+    if (-not (Test-Path $dir)) { return }
+    $u = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($null -eq $u) { $u = '' }
+    if (($u -split ';') -notcontains $dir) { [Environment]::SetEnvironmentVariable('Path', ($u.TrimEnd(';') + ';' + $dir).TrimStart(';'), 'User') }
+    Refresh-Path
+}
+function Tool($k) { return $V.tools.$k }
+function Find-StartApp([string]$name) {
+    try { return (Get-StartApps -ErrorAction Stop | Where-Object { $_.Name -eq $name -or $_.Name -like "$name *" } | Select-Object -First 1) } catch { return $null }
+}
+function Find-Exe([string]$k) {
+    if ($k -eq 'godot') { return Find-Godot }
+    $t = Tool $k
+    if ($t.app) {
+        foreach ($p in @($t.paths | Where-Object { $_ })) { $x = [Environment]::ExpandEnvironmentVariables($p); if (Test-Path $x) { return $x } }
+        $sa = Find-StartApp $t.startmenu; if ($sa) { return "shell:AppsFolder\$($sa.AppID)" }
+        return $null
     }
+    $c = Get-Command $t.exe -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source }
+    foreach ($p in @($t.paths | Where-Object { $_ })) { $x = [Environment]::ExpandEnvironmentVariables($p); if (Test-Path $x) { return $x } }
     return $null
 }
-
-# ---------------- catalog of tools ----------------
-# Test = how we know it is installed; Auto = automatic install; Manual = guide (URL, steps, success-when) per language.
-$Tools = [ordered]@{
- git = @{ Label = 'Git'; Test = { Has 'git' }; Auto = @('winget', 'Git.Git'); Url = 'https://git-scm.com/download/win'
-   id = @('Klik "Click here to download" (64-bit Git for Windows Setup).', 'Buka berkas yang terunduh, klik Next terus sampai Install, lalu Finish.'); en = @('Click "Click here to download" (64-bit Git for Windows Setup).', 'Open the downloaded file, click Next until Install, then Finish.') }
- gh = @{ Label = 'GitHub CLI (gh)'; Test = { Has 'gh' }; Auto = @('winget', 'GitHub.cli'); Url = 'https://cli.github.com'
-   id = @('Klik tombol "Download for Windows".', 'Buka berkas .msi yang terunduh, klik Next sampai Install, lalu Finish.'); en = @('Click "Download for Windows".', 'Open the downloaded .msi, click Next until Install, then Finish.') }
- pwsh = @{ Label = 'PowerShell 7'; Test = { Has 'pwsh' }; Auto = @('winget', 'Microsoft.PowerShell'); Url = 'https://aka.ms/powershell-release?tag=stable'
-   id = @('Di bagian Assets, klik berkas yang berakhiran "-win-x64.msi".', 'Buka berkas itu, klik Next sampai Install, lalu Finish.'); en = @('Under Assets, click the file ending in "-win-x64.msi".', 'Open it, click Next until Install, then Finish.') }
- uv = @{ Label = 'uv (menjalankan MCP Python)'; Test = { Has 'uv' }; Auto = @('winget', 'astral-sh.uv'); Url = 'https://docs.astral.sh/uv/getting-started/installation/'
-   id = @('Buka Start, ketik PowerShell, buka.', 'Salin-tempel perintah ini lalu Enter:  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"'); en = @('Open Start, type PowerShell, open it.', 'Paste this command and press Enter:  powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"') }
- node = @{ Label = 'Node.js LTS'; Test = { Has 'node' }; Auto = @('winget', 'OpenJS.NodeJS.LTS'); Url = 'https://nodejs.org/en/download'
-   id = @('Klik "Windows Installer (.msi)" versi LTS.', 'Buka berkas itu, klik Next sampai Install, lalu Finish.'); en = @('Click "Windows Installer (.msi)" for the LTS version.', 'Open it, click Next until Install, then Finish.') }
- godot = @{ Label = 'Godot 4.8'; Test = { [bool](Find-GodotExe) }; Auto = @('winget', 'GodotEngine.GodotEngine'); Url = 'https://godotengine.org/download/windows/'
-   id = @('Klik tombol "Godot Engine" (BUKAN versi .NET).', ('Ekstrak zip-nya ke folder: ' + (Join-Path $env:LOCALAPPDATA 'Programs\Godot'))); en = @('Click "Godot Engine" (NOT the .NET version).', ('Extract the zip into: ' + (Join-Path $env:LOCALAPPDATA 'Programs\Godot'))) }
- gemini = @{ Label = 'Gemini CLI'; Test = { Has 'gemini' }; Auto = @('npm', '@google/gemini-cli'); Url = 'https://geminicli.com/docs/get-started/installation/'
-   id = @('Pastikan Node.js sudah tercentang.', 'Buka PowerShell, ketik:  npm install -g @google/gemini-cli   lalu Enter.'); en = @('Make sure Node.js is ticked.', 'Open PowerShell and type:  npm install -g @google/gemini-cli   then Enter.') }
- copilot = @{ Label = 'GitHub Copilot CLI'; Test = { (Has 'copilot') -and -not ((copilot --version 2>&1 | Out-String) -match 'not found') }; Auto = @('winget', 'GitHub.Copilot'); Url = 'https://docs.github.com/en/copilot/how-tos/copilot-cli'
-   id = @('Pastikan Node.js sudah tercentang.', 'Buka PowerShell, ketik:  npm install -g @github/copilot   lalu Enter.'); en = @('Make sure Node.js is ticked.', 'Open PowerShell and type:  npm install -g @github/copilot   then Enter.') }
- claude = @{ Label = 'Claude Code CLI'; Test = { Has 'claude' }; Auto = @('winget', 'Anthropic.ClaudeCode'); Url = 'https://code.claude.com/docs/en/setup'
-   id = @('Ikuti bagian "Windows" di halaman itu (pemasang resmi).', 'Tutup lalu buka lagi terminal.'); en = @('Follow the "Windows" section on that page (official installer).', 'Close and reopen the terminal.') }
- codex = @{ Label = 'Codex CLI'; Test = { Has 'codex' }; Auto = @('winget', 'OpenAI.Codex'); Url = 'https://learn.chatgpt.com/docs/windows'
-   id = @('Ikuti langkah pemasangan Codex untuk Windows di halaman itu.', 'Tutup lalu buka lagi terminal.'); en = @('Follow the Codex install steps for Windows on that page.', 'Close and reopen the terminal.') }
- desktop = @{ Label = 'Claude Desktop'; Test = { Test-Path (Join-Path $env:LOCALAPPDATA 'AnthropicClaude') }; Auto = @('winget', 'Anthropic.Claude'); Url = 'https://claude.ai/download'
-   id = @('Klik "Download for Windows", buka berkasnya, ikuti petunjuk.'); en = @('Click "Download for Windows", open the file, follow the steps.') }
- vscode = @{ Label = 'VS Code'; Test = { Has 'code' }; Auto = @('winget', 'Microsoft.VisualStudioCode'); Url = 'https://code.visualstudio.com/download'
-   id = @('Klik "Windows", buka berkasnya, Next sampai Install.'); en = @('Click "Windows", open the file, Next until Install.') }
- blender = @{ Label = 'Blender'; Test = { (Has 'blender') -or (Test-Path 'C:\Program Files\Blender Foundation') }; Auto = @('winget', 'BlenderFoundation.Blender'); Url = 'https://www.blender.org/download/'
-   id = @('Klik "Download Blender", buka berkasnya, Next sampai Install.'); en = @('Click "Download Blender", open the file, Next until Install.') }
+function Test-Tool([string]$k) {
+    if ($script:SimInstalled) { return $true }
+    if ($SimMissing -contains $k) { return $false }
+    $exe = Find-Exe $k
+    if (-not $exe) { return $false }
+    if ($k -eq 'copilot') { $o = (& $exe --version 2>&1 | Out-String); return -not ($o -match 'not found') }
+    return $true
 }
-
-function Test-Tool([string]$k) { if ($SimMissing -contains $k) { return $false }; try { return [bool](& $Tools[$k].Test) } catch { return $false } }
 
 function Show-Checklist([string[]]$req, [string[]]$opt) {
     Say ''; Say $T.list 'Cyan'
     $missing = @()
     foreach ($k in $req) {
-        if (Test-Tool $k) { Say ("  [x] {0,-30} {1}" -f $Tools[$k].Label, $T.have) 'Green' }
-        else { Say ("  [ ] {0,-30} {1}" -f $Tools[$k].Label, $T.miss) 'Yellow'; $missing += $k }
+        if (Test-Tool $k) { Say ("  [x] {0,-32} {1}" -f (Tool $k).label, $T.have) 'Green' }
+        else { Say ("  [ ] {0,-32} {1}" -f (Tool $k).label, $T.miss) 'Yellow'; $missing += $k }
     }
     if ($opt.Count -gt 0) {
         Say ("  {0}:" -f $T.opt) 'DarkGray'
-        foreach ($k in $opt) { $mark = if (Test-Tool $k) { 'x' } else { ' ' }; Say ("  [{0}] {1}" -f $mark, $Tools[$k].Label) 'DarkGray' }
+        foreach ($k in $opt) { $mark = ' '; if (Test-Tool $k) { $mark = 'x' }; Say ("  [{0}] {1}" -f $mark, (Tool $k).label) 'DarkGray' }
     }
     return , $missing
 }
 
 function Install-Auto([string]$k) {
-    $tool = $Tools[$k]; Say ("  -> {0} {1} ..." -f $T.inst, $tool.Label) 'Cyan'
-    if ($DryRun) { Say "     (simulasi: $($tool.Auto -join ' '))" 'DarkGray'; return }
-    if ($tool.Auto[0] -eq 'winget') {
-        if (-not (Has 'winget')) { Say $T.noWinget 'Yellow'; Start-Process 'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1'; return }
-        winget install --id $tool.Auto[1] -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
-    } else {
-        Refresh-Path
-        if (Has 'npm') { npm install -g $tool.Auto[1] | Out-Host } else { Say '     npm belum ada: pasang Node.js dulu / install Node.js first' 'Yellow' }
+    $t = Tool $k; Say ("  -> {0} {1} ..." -f $T.inst, $t.label) 'Cyan'
+    if ($DryRun) { Say ("     (simulasi/simulation: {0} {1})" -f $t.auto.type, $t.auto.id) 'DarkGray'; return }
+    switch ($t.auto.type) {
+        'winget' {
+            if (-not (Has 'winget')) { Say $T.noWinget 'Yellow'; Start-Process 'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1'; return }
+            $src = @(); if ($t.auto.source) { $src = @('-s', $t.auto.source) }
+            winget install --id $t.auto.id -e @src --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
+        }
+        'manual' { Show-Manual $k; [void](Ask $T.afterMan 'c'); return }
+        'npm' { Refresh-Path; if (Has 'npm') { npm install -g $t.auto.id | Out-Host } else { Say '     npm: install Node.js first' 'Yellow' } }
+        'script' {
+            $dir = Join-Path ([IO.Path]::GetTempPath()) ("bones_install_" + $k)
+            if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $f = Join-Path $dir 'install.ps1'
+            try { Invoke-RestMethod -Uri $t.auto.id -OutFile $f; powershell -NoProfile -ExecutionPolicy Bypass -File $f | Out-Host } catch { Say ("     " + $_.Exception.Message) 'Yellow' }
+        }
     }
     Refresh-Path
+    if ($t.path_add) { Add-UserPath $t.path_add }
 }
 
 function Show-Manual([string]$k) {
-    $tool = $Tools[$k]
-    Say ''; Say ("  {0}: {1}" -f $T.man, $tool.Label) 'Cyan'
-    Say ("  1. {0} {1}" -f $T.openurl, $tool.Url)
-    $n = 2; foreach ($s in $tool[$Lang]) { Say ("  {0}. {1}" -f $n, $s); $n++ }
+    $t = Tool $k
+    Say ''; Say ("  {0}: {1}" -f $T.man, $t.label) 'Cyan'
+    Say ("  1. {0} {1}" -f $T.openurl, $t.url)
+    $n = 2; foreach ($s in @($t.manual.$Lang)) { Say ("  {0}. {1}" -f $n, [Environment]::ExpandEnvironmentVariables($s)); $n++ }
     Say ("  {0}. {1}" -f $n, $T.yes)
-    Say ("  -> {0}: [x] {1}" -f $T.ok, $tool.Label) 'Green'
-    if (-not $DryRun) { try { Start-Process $tool.Url } catch { } }
+    Say ("  -> {0}: [x] {1}" -f $T.ok, $t.label) 'Green'
+    if (-not $DryRun) { try { Start-Process $t.url } catch { } }
 }
 
-# One missing item. The owner can switch AUTOMATIC <-> MANUAL at every prompt, as often as they like;
-# the last choice becomes the mode for the next items too ($script:Mode).
+# One missing item. AUTOMATIC <-> MANUAL can be switched at every prompt; the last choice sticks for the next items.
 function Resolve-Item([string]$k) {
     $tries = 0
     while ($tries -lt 8) {
@@ -159,93 +245,400 @@ function Resolve-Item([string]$k) {
         if ($script:Mode -eq 'auto') {
             Install-Auto $k
             if ($DryRun -or (Test-Tool $k)) { return }
-            Say ("  [ ] {0} {1}" -f $Tools[$k].Label, $T.miss) 'Yellow'
-            $a = AskDef $T.afterAuto 'm'
+            Say ("  [ ] {0} {1}" -f (Tool $k).label, $T.miss) 'Yellow'
+            $a = Ask $T.afterAuto 'm'
         } else {
             Show-Manual $k
-            $a = AskDef $T.afterMan 'c'
-            if ($a -match '^[cC]$') { Refresh-Path; if ($DryRun -or (Test-Tool $k)) { return }; Say ("  [ ] {0} {1}" -f $Tools[$k].Label, $T.miss) 'Yellow'; continue }
+            $a = Ask $T.afterMan 'c'
+            if ($a -match '^[cC]$') { Refresh-Path; if ((Tool $k).path_add) { Add-UserPath (Tool $k).path_add }; if ($DryRun -or (Test-Tool $k)) { return }; Say ("  [ ] {0} {1}" -f (Tool $k).label, $T.miss) 'Yellow'; continue }
         }
-        if ($a -match '^[oOaA]') { $script:Mode = 'auto' }
-        elseif ($a -match '^[mM]') { $script:Mode = 'manual' }
-        elseif ($a -match '^[sS]') { return }
+        if ($a -match '^[oOaA]') { $script:Mode = 'auto' } elseif ($a -match '^[mM]') { $script:Mode = 'manual' } elseif ($a -match '^[sS]') { return }
     }
 }
 
-# ---------------- 1) language + tier ----------------
-$Lang = if ((AskDef 'Bahasa / Language? 1 = Bahasa Indonesia  2 = English' '1') -eq '2') { 'en' } else { 'id' }
-$T = $TX[$Lang]
-Say $T.title 'Green'
-if ($DryRun) { Say ("{0} {1}" -f $T.sim, ($SimMissing -join ', ')) 'Magenta' }
-Say ''; Say $T.tierq
-$tier = AskDef $T.pick '1'; if ($tier -notmatch '^[123]$') { $tier = '1' }
-
-$req = @('git', 'gh', 'pwsh', 'uv', 'node', 'godot')
-$opt = @('vscode', 'blender')
-switch ($tier) {
-    '1' { $req += @('gemini', 'copilot') }
-    '2' {
-        $sub = AskDef $T.subq '1'
-        if ($sub -eq '2') { $req += @('codex', 'gemini') } elseif ($sub -eq '3') { $req += @('gemini', 'copilot') } else { $req += @('claude', 'gemini') }
-        $opt = @('desktop') + $opt
+function Invoke-Checklist([string[]]$req, [string[]]$opt) {
+    # deprecated tools: offer removal (they no longer work)
+    foreach ($p in $V.deprecated.PSObject.Properties) {
+        $d = $p.Value
+        if ((Has $d.exe) -and -not $DryRun) {
+            Say ''; Say ("{0}: {1}" -f $d.label, $d.why.$Lang) 'Yellow'
+            if ((Ask ("{0} {1}" -f $d.label, $T.oldq) 'y') -match '^[yY]') { $r = @($d.remove); & $r[0] $r[1..($r.Count - 1)] | Out-Host; Refresh-Path }
+        }
     }
-    '3' { $req += @('claude', 'codex', 'gemini'); $opt = @('desktop', 'copilot') + $opt }
-}
-
-# ---------------- 2-4) checklist, install, gate ----------------
-$missing = Show-Checklist $req $opt
-$script:Mode = $null; $round = 0
-while ($missing.Count -gt 0) {
-    $round++; if ($round -gt 6) { Say $T.gate 'Red'; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
-    if ($null -eq $script:Mode) {
-        $h = AskDef $T.howq '1'
-        if ($h -match '^(2|[mM])') { $script:Mode = 'manual' } elseif ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } else { Say $T.gate 'Red'; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
-        Say $T.switch 'DarkGray'
-    }
-    if ($script:Mode -eq 'auto') { Say $T.yes 'DarkGray' }
-    foreach ($k in $missing) { Resolve-Item $k }
-    if ($DryRun) { $SimMissing = @() }   # simulation: pretend the install worked so the gate can be seen opening
     $missing = Show-Checklist $req $opt
-    if ($missing.Count -gt 0) {
-        Say $T.still 'Yellow'
-        $h = AskDef $T.again '2'
-        if ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } elseif ($h -match '^(2|[mM])') { $script:Mode = 'manual' } else { Say $T.gate 'Red'; Read-Host $T.enter; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
+    $script:Mode = $null; $round = 0
+    while ($missing.Count -gt 0) {
+        $round++; if ($round -gt 6) { Say $T.gate 'Red'; return $false }
+        if ($null -eq $script:Mode) {
+            $h = Ask $T.howq '1'
+            if ($h -match '^(2|[mM])') { $script:Mode = 'manual' } elseif ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } else { Say $T.gate 'Red'; return $false }
+            Say $T.switch 'DarkGray'
+        }
+        if ($script:Mode -eq 'auto') { Say $T.yes 'DarkGray' }
+        foreach ($k in $missing) { Resolve-Item $k }
+        if ($DryRun) { $script:SimInstalled = $true }   # simulation: pretend the installs worked so the gate can be seen opening
+        $missing = Show-Checklist $req $opt
+        if ($missing.Count -gt 0) {
+            Say $T.still 'Yellow'
+            $h = Ask $T.again '2'
+            if ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } elseif ($h -match '^(2|[mM])') { $script:Mode = 'manual' } else { Say $T.gate 'Red'; return $false }
+        }
+    }
+    Say $T.allok 'Green'
+    foreach ($k in $opt) { if (-not (Test-Tool $k)) { if ((Ask ("{0} {1} (y/n)" -f $T.optq, (Tool $k).label) 'n') -match '^[yY]') { Install-Auto $k } } }
+    foreach ($p in $V.tools.PSObject.Properties) { if ($p.Value.path_add) { Add-UserPath $p.Value.path_add } }
+    $g = Find-Godot
+    if ($g -and -not $DryRun) { [Environment]::SetEnvironmentVariable('GODOT', $g, 'User'); $env:GODOT = $g }
+    return $true
+}
+
+# ---------------- tier, subscription, team ----------------
+function Select-Team {
+    Step $T.s1
+    Say $T.tiernote 'DarkGray'
+    Say $T.tierq
+    $tier = 'normal'; if ((Ask $T.pick '1') -eq '2') { $tier = 'magnum' }
+    $team = @{ tier = $tier }
+    if ($tier -eq 'magnum') {
+        $team.sub = 'claude+chatgpt'; $team.models = @('claude', 'codex', 'agy'); $team.config = 'team'
+        if ((Ask $T.magq '1') -eq '2') { $team.main = 'codex'; $team.app = 'chatgpt_app'; $team.reviewer = 'claude' }
+        else { $team.main = 'claude'; $team.app = 'claude_app'; $team.reviewer = 'codex' }
+    } else {
+        Say $T.subq
+        $s = Ask $T.pick '1'
+        $sub = switch ($s) { '2' { 'chatgpt' } '3' { 'google' } default { 'claude' } }
+        if ($s -eq '4') { Say $T.nosub 'Yellow'; if (-not $DryRun) { try { Start-Process $V.subscriptions.claude.url } catch { } } }
+        $S = $V.subscriptions.$sub
+        $team.sub = $sub; $team.main = $S.main; $team.app = $S.app; $team.reviewer = $S.reviewer; $team.models = @($S.main, $S.reviewer); $team.config = 'duo'
+    }
+    Say ''; Say ("{0}: {1} = {2}; {3} = {4}" -f $T.team, $T.main, (Tool $team.main).label, $T.rev, (Tool $team.reviewer).label) 'Green'
+    if ($tier -eq 'magnum') { Say ("  + {0}" -f (Tool 'agy').label) 'Green' }
+    Say ("  {0}" -f (Tool $team.app).label) 'Green'
+    return $team
+}
+
+# ---------------- sign-in ----------------
+function Test-AiLogin([string]$k) {
+    $t = Tool $k; $exe = Find-Exe $k
+    if (-not $exe) { return $false }
+    $st = @($t.status | Where-Object { $_ })
+    if ($st.Count -eq 0) { return $null }
+    & $exe @st *> $null
+    return ($LASTEXITCODE -eq 0)
+}
+function Invoke-Smoke([string]$k) {
+    $t = Tool $k; $exe = Find-Exe $k
+    if (-not $exe) { return $false }
+    $a = @($t.headless | Where-Object { $_ }) + @('Reply with exactly one word: OK')
+    $job = Start-Job -ScriptBlock { param($e, $x) & $e @x 2>&1 | Out-String } -ArgumentList $exe, $a
+    if (-not (Wait-Job $job -Timeout 180)) { Stop-Job $job; Remove-Job $job -Force; return $false }
+    $out = [string](Receive-Job $job); Remove-Job $job -Force
+    return ($out -match '\bOK\b')
+}
+function Connect-Ai([string]$k, [bool]$isMain) {
+    $t = Tool $k
+    if ($DryRun) { Say ("  [x] {0} (simulasi/simulation)" -f $t.label) 'Green'; return $true }
+    for ($i = 0; $i -lt 3; $i++) {
+        $st = Test-AiLogin $k
+        if ($st -ne $true) {
+            Say ''; Say ($T.ailogin -f $t.label, $t.account.$Lang) 'Cyan'
+            $exe = Find-Exe $k
+            $lg = @($t.login | Where-Object { $_ })
+            if ($lg.Count -gt 0) { & $exe @lg } else { Say $T.cplogin 'Cyan'; & $exe }
+        }
+        Say ("  " + ($T.smoke -f $t.label)) 'DarkGray'
+        if (Invoke-Smoke $k) { Say ("  [x] " + ($T.smokeok -f $t.label)) 'Green'; return $true }
+        Say ("  [ ] " + ($T.smokebad -f $t.label)) 'Yellow'
+        if ((Ask $T.retry '') -match '^[sS]') { break }
+    }
+    if ($isMain) { Say $T.skipmain 'Yellow' } else { Say $T.skiprev 'Yellow' }
+    return $false
+}
+function Open-App([string]$k, [string]$dir) {
+    $t = Tool $k
+    if ($k -eq 'claude_app' -and (Has 'claude')) { Push-Location $dir; try { claude --desktop *> $null } catch { } finally { Pop-Location }; if ($LASTEXITCODE -eq 0) { return $true } }
+    $exe = Find-Exe $k
+    if ($exe) { try { Start-Process $exe; return $true } catch { } }
+    return $false
+}
+function Connect-App([string]$k) {
+    $t = Tool $k
+    if ($DryRun) { Say ("  [x] {0} (simulasi/simulation)" -f $t.label) 'Green'; return }
+    $exe = Find-Exe $k
+    if ($exe) { try { Start-Process $exe } catch { } }
+    $msg = if ($Lang -eq 'id') { "Aplikasi {0} terbuka. Login di sana dengan akun yang sama, lalu kembali ke jendela ini dan tekan Enter." } else { "{0} is open. Sign in there with the same account, then come back here and press Enter." }
+    [void](Ask ($msg -f $t.label) '')
+}
+function Connect-GitHub {
+    if ($DryRun) { return 'sim-user' }
+    gh auth status *> $null
+    if ($LASTEXITCODE -ne 0) { Say ''; Say $T.ghlogin 'Cyan'; gh auth login --hostname github.com --git-protocol https --web }
+    $login = (gh api user --jq .login 2>$null | Out-String).Trim()
+    return $login
+}
+function Set-GitIdentity([string]$repoDir) {
+    if ($DryRun) { return }
+    $login = (gh api user --jq .login 2>$null | Out-String).Trim(); $id = (gh api user --jq .id 2>$null | Out-String).Trim()
+    if (-not $login -or -not $id) { return }
+    $mail = "$id+$login@users.noreply.github.com"
+    if (-not (git config --global user.name)) { git config --global user.name $login }
+    if (-not (git config --global user.email)) { git config --global user.email $mail }
+    if ($repoDir) { git -C $repoDir config user.name $login; git -C $repoDir config user.email $mail }
+    Say $T.gitid 'DarkGray'
+}
+
+# ---------------- interview (resumable, saved after every answer) ----------------
+function Get-Genres {
+    $out = @()
+    foreach ($f in Get-ChildItem (Join-Path $Root 'bones\genres') -Filter '*.md' | Where-Object { $_.Name -ne 'README.md' } | Sort-Object Name) {
+        $first = ((Read-Utf8File $f.FullName) -split "`n")[0] -replace '^#\s*(Module:\s*)?', ''
+        $out += , @($f.BaseName, $first.Trim())
+    }
+    return $out
+}
+function Get-Slug([string]$t) { $s = ($t.ToLower() -replace '[^a-z0-9]+', '-').Trim('-'); if ($s.Length -gt 30) { $s = $s.Substring(0, 30).Trim('-') }; return $s }
+$StateDir = $LogDir; if ($DryRun -and $OutDir) { $StateDir = $OutDir }
+function Save-State($st) { Write-Utf8File (Join-Path $StateDir 'interview.json') (($st | ConvertTo-Json -Depth 6) + "`n") }
+function Invoke-Interview([string]$ghLogin) {
+    Step $T.s4
+    $file = Join-Path $StateDir 'interview.json'
+    $st = @{ answers = @{}; next = 0 }
+    if (Test-Path $file) {
+        $old = (Read-Utf8File $file) | ConvertFrom-Json
+        if ($old.next -gt 0 -and -not $old.done) {
+            if ((Ask ($T.resume -f ($old.next + 1)) 'y') -match '^[yY]') {
+                $st.next = [int]$old.next
+                foreach ($p in $old.answers.PSObject.Properties) { $st.answers[$p.Name] = [string]$p.Value }
+            }
+        }
+    }
+    $genres = Get-Genres
+    $qs = @('name', 'pitch', 'dim', 'genre', 'plat', 'hours', 'weeks', 'exp', 'assets', 'mode', 'forbid', 'priv', 'repo')
+    for ($i = $st.next; $i -lt $qs.Count; $i++) {
+        $q = $qs[$i]; $a = $st.answers
+        switch ($q) {
+            'name' { $v = Ask $T.q_name $ghLogin }
+            'pitch' { $v = Ask $T.q_pitch '?' }
+            'dim' { $v = '2d'; if ((Ask $T.q_dim '1') -eq '2') { $v = '3d' } }
+            'genre' {
+                $def = 1; for ($g = 0; $g -lt $genres.Count; $g++) { if (($a.dim -eq '3d' -and $genres[$g][0] -eq 'action-3d') -or ($a.dim -eq '2d' -and $genres[$g][0] -eq 'platformer-2d')) { $def = $g + 1 } }
+                for ($g = 0; $g -lt $genres.Count; $g++) { Say ("   {0} = {1}" -f ($g + 1), $genres[$g][1]) }
+                $nums = @((Ask $T.q_genre ([string]$def)) -split '[,\s]+' | Where-Object { $_ -match '^\d+$' -and [int]$_ -ge 1 -and [int]$_ -le $genres.Count } | Select-Object -First 2)
+                if ($nums.Count -eq 0) { $nums = @([string]$def) }
+                $v = (@($nums | ForEach-Object { $genres[[int]$_ - 1][0] }) -join ',')
+            }
+            'plat' { $v = switch (Ask $T.q_plat '2') { '1' { 'windows' } '3' { 'windows,linux,web' } default { 'windows,web' } } }
+            'hours' { $v = Ask $T.q_hours '8'; if ($v -notmatch '^\d{1,3}$') { $v = '8' } }
+            'weeks' { $v = Ask $T.q_weeks '4'; if ($v -notmatch '^\d{1,2}$') { $v = '4' } }
+            'exp' { $v = switch (Ask $T.q_exp '1') { '2' { 'some' } '3' { 'a-lot' } default { 'none' } } }
+            'assets' { $v = switch (Ask $T.q_assets '1') { '2' { 'own' } '3' { 'ai' } default { 'cc0,ai,own' } } }
+            'mode' { $v = 'auto'; if ((Ask $T.q_mode '1') -match '^(2|[mM])') { $v = 'manual' } }
+            'forbid' { $v = Ask $T.q_forbid '' }
+            'priv' { $v = 'private'; if ((Ask $T.q_priv 'y') -match '^[nN]') { $v = 'public' } }
+            'repo' {
+                $def = 'my-game'; if ($a.pitch -and $a.pitch -ne '?') { $w = (Get-Slug (($a.pitch -split '\s+' | Select-Object -First 4) -join ' ')); if ($w) { $def = $w } }
+                while ($true) {
+                    $v = Get-Slug (Ask $T.q_repo $def); if (-not $v) { $v = $def }
+                    $taken = Test-Path (Join-Path (Join-Path $env:USERPROFILE 'Games') $v)
+                    if (-not $taken -and -not $DryRun) { gh repo view $v *> $null; $taken = ($LASTEXITCODE -eq 0) }
+                    if (-not $taken) { break }
+                    Say $T.taken 'Yellow'; $def = "$v-2"
+                    if ($null -ne $script:AnsQ -and $script:AnsQ.Count -eq 0) { $v = $def; break }
+                }
+            }
+        }
+        $st.answers[$q] = [string]$v; $st.next = $i + 1; Save-State $st
+    }
+    $st.done = $true; Save-State $st
+    Say ''; Say ($T.expect -f $st.answers.hours, $st.answers.weeks) 'Green'
+    return $st.answers
+}
+
+# ---------------- profile ----------------
+function Q([string]$s) { return '"' + ($s -replace '"', "'") + '"' }
+function New-ProfileText($a, $team, [string]$lang, $keep) {
+    $mods = @($a.genre -split ',' | Where-Object { $_ })
+    $plats = @($a.plat -split ',' | Where-Object { $_ })
+    $assets = @($a.assets -split ',' | Where-Object { $_ })
+    $first = (Get-Date).AddDays(7 * [int]$a.weeks).ToString('yyyy-MM-dd')
+    $stage = 0; if ($keep -and $keep.stage) { $stage = $keep.stage }
+    $ui = 'app'; if ($keep -and $keep.ui) { $ui = [string]$keep.ui }
+    $pitch = ''; if ($a.pitch -and $a.pitch -ne '?') { $pitch = $a.pitch }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine('# bones/profile.yaml - written by MULAI/START (bones/setup/setup.ps1). Public-safe: private words live in bones/profile.local.yaml.')
+    [void]$sb.AppendLine('# Change tier/subscription: MULAI.cmd -> 2, or tell the AI "change tier" (bones.ps1 tier). Work mode: bones.ps1 mode auto|manual.')
+    [void]$sb.AppendLine('owner:'); [void]$sb.AppendLine('  display_name: ' + (Q $a.name)); [void]$sb.AppendLine("  language: $lang"); [void]$sb.AppendLine("  experience: $($a.exp)")
+    [void]$sb.AppendLine('game:'); [void]$sb.AppendLine('  pitch: ' + (Q $pitch)); [void]$sb.AppendLine("  genre: $($mods[0])"); [void]$sb.AppendLine("  dimension: $($a.dim)")
+    [void]$sb.AppendLine('  genre_modules: [' + ($mods -join ', ') + ']'); [void]$sb.AppendLine('  engine: godot'); [void]$sb.AppendLine('  platforms: [' + ($plats -join ', ') + ']')
+    [void]$sb.AppendLine("tier: $($team.tier)"); [void]$sb.AppendLine("subscription: $($team.sub)")
+    [void]$sb.AppendLine("stage: $stage"); [void]$sb.AppendLine('interview_done: true'); [void]$sb.AppendLine("work_mode: $($a.mode)"); [void]$sb.AppendLine("ui: $ui"); [void]$sb.AppendLine("kit_version: $KitVersion")
+    [void]$sb.AppendLine('team:'); [void]$sb.AppendLine("  size: $(@($team.models).Count)"); [void]$sb.AppendLine("  config: $($team.config)")
+    [void]$sb.AppendLine("  main: $($team.main)"); [void]$sb.AppendLine("  app: $($team.app)"); [void]$sb.AppendLine("  reviewer: $($team.reviewer)"); [void]$sb.AppendLine('  models:')
+    foreach ($m in @($team.models)) {
+        $t = Tool $m
+        $roles = @('reviewer'); $plan = 'free'
+        if ($m -eq $team.main) { $roles = @('advisor', 'executor'); $plan = $team.sub }
+        if ($team.tier -eq 'magnum' -and $m -ne $team.main -and $m -ne 'agy') { $roles = @('executor', 'reviewer'); $plan = $m }
+        if ($team.tier -eq 'magnum' -and $m -eq $team.main) { $plan = $m }
+        [void]$sb.AppendLine("    ${m}:"); [void]$sb.AppendLine("      cli: $($t.exe)"); [void]$sb.AppendLine("      vendor: $($t.vendor)"); [void]$sb.AppendLine("      plan: $plan")
+        [void]$sb.AppendLine('      roles: [' + ($roles -join ', ') + ']'); [void]$sb.AppendLine('      quota: ' + (Q $t.quota.en))
+    }
+    [void]$sb.AppendLine('schedule:'); [void]$sb.AppendLine("  hours_per_week: $($a.hours)"); [void]$sb.AppendLine("  first_playable: $first")
+    [void]$sb.AppendLine('assets:'); [void]$sb.AppendLine('  sources: [' + ($assets -join ', ') + ']')
+    [void]$sb.AppendLine('repo:'); [void]$sb.AppendLine("  name: $($a.repo)"); [void]$sb.AppendLine("  visibility: $($a.priv)")
+    return $sb.ToString()
+}
+function New-LocalProfileText($a) {
+    $w = @($a.forbid -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { Q $_ })
+    return "# PRIVATE (git-ignored). The privacy scan (bones.ps1 check, CI) fails if any of these words appears in the repo.`nforbidden_words: [" + ($w -join ', ') + "]`n"
+}
+
+function Read-AnswersFromProfile($p) {
+    return @{ name = [string]$p.owner.display_name; pitch = [string]$p.game.pitch; dim = [string]$p.game.dimension; genre = (@($p.game.genre_modules) -join ',')
+        plat = (@($p.game.platforms) -join ','); hours = [string]$p.schedule.hours_per_week; weeks = '4'; exp = [string]$p.owner.experience
+        assets = (@($p.assets.sources) -join ','); mode = [string]$p.work_mode; priv = [string]$p.repo.visibility; repo = [string]$p.repo.name; forbid = '' }
+}
+
+function New-DesktopShortcut([string]$work, [string]$name) {
+    try {
+        $desk = [Environment]::GetFolderPath('Desktop')
+        $label = if ($Lang -eq 'id') { "Lanjutkan gim - $name" } else { "Continue game - $name" }
+        $cmd = if ($Lang -eq 'id') { 'LANJUT.cmd' } else { 'CONTINUE.cmd' }
+        $ws = New-Object -ComObject WScript.Shell
+        $lnk = $ws.CreateShortcut((Join-Path $desk "$label.lnk"))
+        $lnk.TargetPath = Join-Path $work $cmd; $lnk.WorkingDirectory = $work; $lnk.Save()
+        Say ("{0}: {1}" -f $T.shortcut, $label) 'Green'
+        return $label
+    } catch { return $cmd }
+}
+function Start-Guide([string]$work, [bool]$first) {
+    $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', (Join-Path $work 'scripts\bones.ps1'), 'go'); if ($first) { $a += '-First' }
+    Start-Process powershell -ArgumentList $a -WorkingDirectory $work
+    Say $T.started 'Green'
+}
+function Test-IsKitRepo([string]$dir) {
+    if (-not (Test-Path (Join-Path $dir '.git'))) { return $true }
+    $o = (git -C $dir remote get-url origin 2>$null | Out-String).Trim()
+    return ($o -match [regex]::Escape($V.kit_repo))
+}
+
+# ======================= main =======================
+$Lang = 'id'; if ((Ask 'Bahasa / Language? 1 = Bahasa Indonesia  2 = English' '1') -eq '2') { $Lang = 'en' }
+$T = $TX[$Lang]
+Say ''; Say $T.title 'Green'
+if ($DryRun) { Say ("{0} {1}" -f $T.sim, ($SimMissing -join ', ')) 'Magenta' }
+$ProfilePath = Join-Path $Root 'bones\profile.yaml'
+$existing = $null; if (Test-Path $ProfilePath) { $existing = Get-BonesYaml 'bones/profile.yaml' }
+$isProject = (-not (Test-IsKitRepo $Root)) -and $existing -and ($existing.interview_done -eq $true)
+
+# ---- existing project: menu (or -Change from bones.ps1 tier) ----
+if ($Change -and -not $existing) { Say 'No bones/profile.yaml here: run MULAI.cmd in your game project folder.' 'Red'; Pause-End; Stop-Setup 1 }
+if ($isProject -or $Change) {
+    $choice = '2'; if (-not $Change) { $choice = Ask $T.menu '1' }
+    switch ($choice) {
+        '1' { Start-Guide $Root $false; Stop-Setup 0 }
+        '4' { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\bones.ps1') update; Pause-End; Stop-Setup 0 }
+        '5' { Stop-Setup 0 }
+        '3' {
+            $team = @{ models = @($existing.team.models.Keys); main = [string]$existing.team.main; reviewer = [string]$existing.team.reviewer; app = [string]$existing.team.app }
+            $models = @($team.models | Where-Object { $V.tools.$_ })
+            if ($team.app -and $V.tools.($team.app)) { $models = @($team.app) + $models }
+            Step $T.s2
+            if (-not (Invoke-Checklist (@($V.base) + $models) @($V.optional))) { Pause-End; Stop-Setup 1 }
+            Step $T.s3
+            foreach ($m in @($models | Where-Object { -not (Tool $_).app })) { [void](Connect-Ai $m ($m -eq $team.main)) }
+            Pause-End; Stop-Setup 0
+        }
+        default {
+            $team = Select-Team
+            Step $T.s2
+            if (-not (Invoke-Checklist (@($V.base) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
+            Step $T.s3
+            foreach ($m in @($team.models)) { [void](Connect-Ai $m ($m -eq $team.main)) }
+            Connect-App $team.app
+            $a = Read-AnswersFromProfile $existing
+            $text = New-ProfileText $a $team $Lang $existing
+            $text = $text -replace '(?m)^  first_playable: .*$', ('  first_playable: ' + [string]$existing.schedule.first_playable)
+            if ($DryRun) { $dst = $OutDir; if (-not $dst) { $dst = $LogDir }; Write-Utf8File (Join-Path $dst 'profile.yaml') $text; Say 'SIMULATION: profile written' 'Magenta'; Stop-Setup 0 }
+            Write-Utf8File $ProfilePath $text
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts\bones.ps1') sync | Out-Host
+            git -C $Root add -A bones/profile.yaml .mcp.json .codex .vscode .agents 2>$null
+            git -C $Root commit -q -m "Switch tier/subscription to $($team.tier) / $($team.sub) (MULAI)" 2>$null
+            git -C $Root push -q 2>$null
+            Say $T.chdone 'Green'
+            if ((Ask $T.startq 'y') -match '^[yY]') { Start-Guide $Root $false }
+            Stop-Setup 0
+        }
     }
 }
-Say $T.allok 'Green'
-foreach ($k in $opt) { if (-not (Test-Tool $k)) { if ((AskDef ("{0} {1} (y/n)" -f $T.optq, $Tools[$k].Label) 'n') -match '^[yY]') { Install-Auto $k } } }
-$g = Find-GodotExe
-if ($g -and -not $DryRun) { [Environment]::SetEnvironmentVariable('GODOT', $g, 'User'); $env:GODOT = $g }
-if ($DryRun) { Say 'SIMULASI SELESAI / SIMULATION DONE (GitHub login & repo creation skipped)' 'Magenta'; try { Stop-Transcript | Out-Null } catch { }; exit 0 }
 
-# ---------------- 5) GitHub login, repo, init ----------------
-gh auth status *> $null
-if ($LASTEXITCODE -ne 0) { Say ''; Say $T.ghlogin 'Cyan'; gh auth login --hostname github.com --git-protocol https --web }
+# ---- new project ----
+$stateFile = Join-Path $LogDir 'interview.json'
+if ((Test-Path $stateFile) -and -not $DryRun) {
+    $old = (Read-Utf8File $stateFile) | ConvertFrom-Json
+    if ($old.work -and (Test-Path (Join-Path $old.work 'bones\profile.yaml'))) {
+        if ((Ask ($T.found -f $old.work) 'y') -match '^[yY]') { Start-Guide $old.work $false; Stop-Setup 0 }
+    }
+}
+Say $T.steps 'DarkGray'
+$team = Select-Team
+Step $T.s2
+if (-not (Invoke-Checklist (@($V.base) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
+Step $T.s3
+$gh = Connect-GitHub
+foreach ($m in @($team.models)) { [void](Connect-Ai $m ($m -eq $team.main)) }
+Connect-App $team.app
+$ans = Invoke-Interview $gh
+
+Step $T.s5
+$profileText = New-ProfileText $ans $team $Lang $null
+$localText = New-LocalProfileText $ans
+if ($DryRun) {
+    $dst = $OutDir; if (-not $dst) { $dst = Join-Path $LogDir 'simulation' }
+    Write-Utf8File (Join-Path $dst 'profile.yaml') $profileText
+    Write-Utf8File (Join-Path $dst 'profile.local.yaml') $localText
+    Say ("SIMULASI SELESAI / SIMULATION DONE -> {0}" -f $dst) 'Magenta'
+    Stop-Setup 0
+}
 
 $work = $Root
-if (-not (Test-Path (Join-Path $Root '.git'))) {
-    Say ''; Say $T.zip 'Cyan'
-    $name = AskDef $T.name 'my-game'
-    $vis = if ((AskDef $T.priv 'y') -match '^[yY]') { '--private' } else { '--public' }
-    $parent = Split-Path -Parent $Root
-    Push-Location $parent
-    gh repo create $name --template MRaziqSY/obsidian-bones $vis --clone | Out-Host
+if (Test-IsKitRepo $Root) {
+    $games = Join-Path $env:USERPROFILE 'Games'
+    New-Item -ItemType Directory -Force -Path $games | Out-Null
+    $vis = '--private'; if ($ans.priv -eq 'public') { $vis = '--public' }
+    Say $T.creating 'Cyan'
+    Push-Location $games
+    gh repo create $ans.repo --template $V.kit_repo $vis --clone | Out-Host
     Pop-Location
-    $work = Join-Path $parent $name
-    if (-not (Test-Path (Join-Path $work '.git'))) { Say $T.repoFail 'Red'; Read-Host $T.enter; exit 1 }
-    Say ("{0} {1}" -f $T.repoAt, $work) 'Green'
+    $work = Join-Path $games $ans.repo
+    for ($i = 0; $i -lt 10 -and (Test-Path (Join-Path $work '.git')) -and -not (Test-Path (Join-Path $work 'AGENTS.md')); $i++) { Start-Sleep -Seconds 3; git -C $work pull -q origin main 2>$null }
+    if (-not (Test-Path (Join-Path $work 'AGENTS.md'))) { Say $T.repoFail 'Red'; Pause-End; Stop-Setup 1 }
 }
-$ps = if (Has 'pwsh') { 'pwsh' } else { 'powershell' }
-Push-Location $work
-& $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts\bones.ps1') init
-Pop-Location
-# ---------------- 6) start the AI guide (the owner does not need to read any guide) ----------------
-$pref = @('claude', 'codex', 'gemini', 'copilot'); if ($tier -eq '1') { $pref = @('gemini', 'copilot') }
-$cli = $pref | Where-Object { $req -contains $_ -and (Has $_) } | Select-Object -First 1
-if ($cli -and ((AskDef $T.startq 'y') -match '^[yY]')) {
-    $first = $T.firstmsg
-    $arg = switch ($cli) { 'gemini' { "-i `"$first`"" } 'copilot' { "-i `"$first`"" } default { "`"$first`"" } }
-    Start-Process $ps -ArgumentList '-NoExit', '-Command', "Set-Location -LiteralPath '$work'; $cli $arg"
-    Say $T.started 'Green'
-} else { Say ''; Say $T.fin 'Green' }
-try { Stop-Transcript | Out-Null } catch { }
+Set-GitIdentity $work
+Write-Utf8File (Join-Path $work 'bones\profile.yaml') $profileText
+Write-Utf8File (Join-Path $work 'bones\profile.local.yaml') $localText
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts\bones.ps1') init | Out-Host
+git -C $work add -A 2>$null
+git -C $work commit -q -m "Set up the project with MULAI/START: profile, tier, AI team" 2>$null
+git -C $work push -q 2>$null
+$issueTitle = 'Write the Game Soul card'
+$have = (gh issue list -R "$gh/$($ans.repo)" --search $issueTitle --json number --jq 'length' 2>$null | Out-String).Trim()
+if ($have -eq '0' -or -not $have) {
+    $pitch = $ans.pitch; if ($pitch -eq '?') { $pitch = '(no idea yet - find one together with the owner first)' }
+    $body = "Pillar: all`n`nGoal: write ``docs/GAME_SOUL.md`` together with the owner, starting from the pitch:`n> $pitch`n`nDone when:`n- [ ] the owner approved the Game Soul card`n- [ ] ``docs/SCOPE.md`` lists the S version (1 core mechanic, 1 level/arena, win + lose, simple menu)"
+    $bf = Join-Path $LogDir 'issue1.md'; Write-Utf8File $bf $body
+    gh issue create -R "$gh/$($ans.repo)" --title $issueTitle --body-file $bf | Out-Host
+}
+$st = (Read-Utf8File $stateFile) | ConvertFrom-Json; $st | Add-Member -NotePropertyName work -NotePropertyValue $work -Force
+Write-Utf8File $stateFile (($st | ConvertTo-Json -Depth 6) + "`n")
+$label = New-DesktopShortcut $work $ans.repo
+
+Step $T.done1
+Say ("  {0}" -f $work) 'Green'
+Say ("  https://github.com/{0}/{1}" -f $gh, $ans.repo) 'Green'
+Say ($T.done2 -f $label) 'Green'
+if ($work -ne $Root) { Say ''; Say ("{0} {1}" -f $T.zipnote, $work) 'DarkGray' }
+Say ''
+if ((Ask $T.startq 'y') -match '^[yY]') { Start-Guide $work $true }
+Pause-End
+Stop-Setup 0

@@ -1,0 +1,28 @@
+# Paths that belong to the kit. `bones.ps1 update` copies the newest version of these into your game repo, as a pull request you merge.
+# Everything else stays yours and is never touched: game/, docs/, assets/, marketing/, bones/profile*.yaml, bones/budgets.yaml, README.md, LICENSE.
+AGENTS.md
+CLAUDE.md
+MULAI.cmd
+START.cmd
+LANJUT.cmd
+CONTINUE.cmd
+.claude/settings.json
+.github/workflows
+.github/actions
+.github/ISSUE_TEMPLATE
+.github/PULL_REQUEST_TEMPLATE.md
+bones/KIT_VERSION
+bones/kit_files.txt
+bones/vendors.json
+bones/tiers.md
+bones/STAGES.md
+bones/INTERVIEW.md
+bones/LESSONS.md
+bones/profile.example.yaml
+bones/mcp/catalog.yaml
+bones/genres
+bones/skills
+bones/setup
+bones/web
+scripts
+engines

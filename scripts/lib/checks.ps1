@@ -132,10 +132,49 @@ function Test-Privacy {
     return $false
 }
 
+function Test-Vendors {
+    $R = $script:Root
+    try { $v = (Read-Utf8File (Join-Path $R 'bones/vendors.json')) | ConvertFrom-Json } catch { Write-Bad "bones/vendors.json is not valid JSON: $($_.Exception.Message)"; return $false }
+    $ok = $true
+    $tools = @($v.tools.PSObject.Properties.Name)
+    foreach ($k in @($v.base) + @($v.optional)) { if ($tools -notcontains $k) { Write-Bad "vendors.json: base/optional tool '$k' is not in tools"; $ok = $false } }
+    foreach ($p in $v.subscriptions.PSObject.Properties) {
+        foreach ($k in @($p.Value.main, $p.Value.reviewer, $p.Value.app)) {
+            if ($tools -notcontains $k) { Write-Bad "vendors.json: subscription '$($p.Name)' uses unknown tool '$k'"; $ok = $false }
+            if ($v.deprecated.$k) { Write-Bad "vendors.json: subscription '$($p.Name)' uses deprecated tool '$k'"; $ok = $false }
+        }
+    }
+    foreach ($m in @($v.tiers.magnum.models)) { if ($tools -notcontains $m) { Write-Bad "vendors.json: magnum model '$m' unknown"; $ok = $false } }
+    foreach ($p in $v.tools.PSObject.Properties) {
+        $t = $p.Value
+        if (-not $t.label -or -not $t.url -or -not $t.manual.id -or -not $t.manual.en) { Write-Bad "vendors.json: tool '$($p.Name)' needs label, url, manual.id and manual.en"; $ok = $false }
+        if ($t.ai -and (-not $t.headless -or -not $t.review -or -not $t.vendor)) { Write-Bad "vendors.json: AI tool '$($p.Name)' needs vendor, headless and review"; $ok = $false }
+    }
+    $checked = [datetime]::ParseExact([string]$v.checked, 'yyyy-MM-dd', $null)
+    $age = ((Get-Date) - $checked).Days
+    if ($ok) { Write-Ok "vendors.json: $($tools.Count) tools, $(@($v.subscriptions.PSObject.Properties).Count) subscriptions, checked $age days ago" }
+    if ($age -gt 60) { Write-Warn2 "vendors.json checked $age days ago -> re-check the official pages (vendor-watch workflow)" }
+    return $ok
+}
+
+function Test-KitFiles {
+    $R = $script:Root
+    $ok = $true; $n = 0
+    foreach ($l in ((Read-Utf8File (Join-Path $R 'bones/kit_files.txt')) -split "`n")) {
+        $l = $l.Trim(); if (-not $l -or $l.StartsWith('#')) { continue }
+        $n++
+        if (-not (Test-Path (Join-Path $R $l))) { Write-Bad "kit_files.txt lists a missing path: $l"; $ok = $false }
+    }
+    $ver = (Read-Utf8File (Join-Path $R 'bones/KIT_VERSION')).Trim()
+    if ($ver -notmatch '^\d+\.\d+\.\d+$') { Write-Bad "bones/KIT_VERSION must look like 1.2.3 (is '$ver')"; $ok = $false }
+    if ($ok) { Write-Ok "kit files: $n paths present, kit version $ver" }
+    return $ok
+}
+
 function Invoke-AllChecks {
     Write-Host "obsidian-bones check" -ForegroundColor Cyan
     $results = @(
-        (Test-AgentsFile), (Test-LessonsCounters), (Test-SkillsInSync), (Test-Ledger), (Test-Encoding), (Test-Privacy)
+        (Test-AgentsFile), (Test-LessonsCounters), (Test-SkillsInSync), (Test-Ledger), (Test-Encoding), (Test-Privacy), (Test-Vendors), (Test-KitFiles)
     )
     $budget = Get-BonesYaml 'bones/budgets.yaml'
     if ($budget -and $budget.frame_ms_avg) { Write-Ok "budgets.yaml readable ($($budget.Keys.Count) budgets)" } else { Write-Bad 'budgets.yaml unreadable'; $results += $false }

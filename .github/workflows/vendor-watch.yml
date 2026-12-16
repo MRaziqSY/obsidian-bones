@@ -1,0 +1,30 @@
+name: vendor-watch
+# Monthly: are the AI vendors' downloads, docs and plans still where bones/vendors.json says? Opens an Issue when not.
+# Runs only in the kit repository (template copies skip it).
+on:
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  watch:
+    if: github.repository == 'MRaziqSY/obsidian-bones'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check vendor URLs and the price-check age
+        id: watch
+        shell: pwsh
+        run: ./scripts/vendor_watch.ps1
+        continue-on-error: true
+      - name: Open an Issue when something changed
+        if: steps.watch.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Vendor watch: a tool or plan needs a check"
+          if [ "$(gh issue list --state open --search "$title in:title" --json number --jq length)" = "0" ]; then
+            gh issue create --title "$title" --body-file logs/vendor-watch.md
+          fi

@@ -1,7 +1,7 @@
 # AGENTS.md - obsidian-bones
 
 You are working in a game repository built from the **obsidian-bones** template.
-This file is the single source of rules for every AI agent (Claude Code, Codex, Gemini CLI, Copilot, others).
+This file is the single source of rules for every AI agent (Claude Code / Claude Desktop, Codex, Antigravity, Copilot, others).
 Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/skills/`), loaded only when needed.
 
 ## 0. Language
@@ -12,10 +12,12 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 - Assume the owner reads NOTHING but your messages (no PDF, no docs). Guide every step: one short sentence on what happened, then ONE next action (exact button or answer).
 - Run commands yourself (`bones.ps1` sync, stage, task/review `-NewWindow`, play, check). Ask the owner only for what needs a human: sign-ins, taste, approving, merging.
 - Work mode = `work_mode` in the profile: `auto` (you run the steps) or `manual` (you explain each step, the owner does it). The owner may switch any time, as often as they like ("mode manual" / "mode otomatis"): run `bones.ps1 mode <auto|manual>` and continue.
-- "What now?" / "apa selanjutnya?" -> skill `guide`.
+- "What now?" / "apa selanjutnya?" -> skill `guide`. Owner doors: `LANJUT.cmd` (continue in the main AI's desktop app), `MULAI.cmd` (setup, tier, update).
+- "naik/ganti tier", "ganti langganan" -> `bones.ps1 tier -NewWindow`; "update kit" -> `bones.ps1 update`; "pakai terminal/aplikasi" -> `bones.ps1 ui terminal|app`.
+- Quota: end every task by updating `docs/STATUS.md` and commenting progress on its Issue, so any session or AI can continue. Near your limit, say so and when it resets.
 
 ## 1. Where things are
-- `bones/profile.yaml` - owner, tier, models and roles, current stage. Read it first. If it is missing or says `interview_done: false`, run the `interview` skill.
+- `bones/profile.yaml` - owner, tier, models and roles, current stage. Read it first. If it is missing or says `interview_done: false`, ask the owner to double-click `MULAI.cmd` (interview without AI quota); only if they cannot, run the `interview` skill.
 - `bones/STAGES.md` - stages 0-8 and their exit gates.
 - `docs/STATUS.md` - one short page: where the project is now. Update it at the end of every task (max 4 KB).
 - GitHub Issues = the task list and the memory. Do not create big memory files.
@@ -29,7 +31,7 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 - The human owner approves every merge to `main`. The owner's decision beats any AI recommendation.
 
 ## 3. Daily flow
-1. Issue (template `task`) -> 2. `pwsh scripts/bones.ps1 task <n> --model <cli>` -> 3. small commits on `issue-<n>-<slug>` -> 4. PR (template filled) -> 5. `pwsh scripts/bones.ps1 review <pr> --model <other cli>` -> 6. reviewer posts a comment, owner merges.
+1. Issue (template `task`) -> 2. `pwsh scripts/bones.ps1 task <n>` -> 3. small commits on `issue-<n>-<slug>` -> 4. PR (template filled) -> 5. `pwsh scripts/bones.ps1 review <pr>` (another vendor, read-only) -> 6. show the owner the review; on yes `bones.ps1 post-review <pr>`; owner merges.
 - One writer per worktree. Never edit another agent's worktree.
 - Before opening a PR run `pwsh scripts/bones.ps1 check` and fix what fails.
 
