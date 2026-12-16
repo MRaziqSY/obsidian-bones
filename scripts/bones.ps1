@@ -248,7 +248,9 @@ function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
     if (-not $exe) { return $null }
     $st = @($t.status | Where-Object { $_ })
     if ($st.Count -gt 0) { & $exe @st *> $null; if ($LASTEXITCODE -ne 0) { Write-Warn2 "$($t.label) is not signed in (MULAI.cmd -> 3)"; return $null } }
-    $a = @($t.review | ForEach-Object { if ($_ -eq '{prompt}') { $Instr } else { $_ } })
+    $outFile = Join-Path $script:Root "logs/review-$Cli-answer.md"
+    if (Test-Path $outFile) { Remove-Item -Force $outFile }
+    $a = @($t.review | ForEach-Object { if ($_ -eq '{prompt}') { $Instr } elseif ($_ -eq '{out}') { $outFile } else { $_ } })
     $errLog = Join-Path $script:Root "logs/review-$Cli-stderr.txt"
     New-Item -ItemType Directory -Force -Path (Split-Path $errLog) | Out-Null
     $prev = $ErrorActionPreference; $prevEnc = $OutputEncoding
@@ -263,6 +265,7 @@ function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $prev; $OutputEncoding = $prevEnc; Pop-Location }
     $err = ''; if (Test-Path $errLog) { $err = Read-Utf8File $errLog }
+    if (Test-Path $outFile) { $out = Read-Utf8File $outFile }   # Codex writes its final answer to a file (-o); its progress goes to stderr
     $bad = '(?i)(usage limit|rate limit|quota exceeded|not signed in|not logged in|please run /login|could ?n.t (read|open|access)|access (to the file )?(was )?denied|permission denied)'
     if ($code -ne 0 -or $out.Trim().Length -lt 200 -or $out -match $bad -or $err -match '(?i)(not signed in|not logged in|please run /login|usage limit)') { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
     return $out.Trim()

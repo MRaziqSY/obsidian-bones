@@ -167,6 +167,8 @@ function Test-KitFiles {
     }
     $ver = (Read-Utf8File (Join-Path $R 'bones/KIT_VERSION')).Trim()
     if ($ver -notmatch '^\d+\.\d+\.\d+$') { Write-Bad "bones/KIT_VERSION must look like 1.2.3 (is '$ver')"; $ok = $false }
+    $ex = Get-BonesYaml 'bones/profile.example.yaml'
+    if ([string]$ex.kit_version -ne $ver) { Write-Bad "bones/profile.example.yaml kit_version is '$($ex.kit_version)', KIT_VERSION is '$ver'"; $ok = $false }
     if ($ok) { Write-Ok "kit files: $n paths present, kit version $ver" }
     return $ok
 }

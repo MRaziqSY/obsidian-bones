@@ -512,6 +512,7 @@ function New-DesktopShortcut([string]$work, [string]$name) {
     } catch { return $cmd }
 }
 function Start-Guide([string]$work, [bool]$first) {
+    if ($DryRun) { Say 'SIMULATION: AI guide not started' 'Magenta'; return }
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', (Join-Path $work 'scripts\bones.ps1'), 'go'); if ($first) { $a += '-First' }
     Start-Process powershell -ArgumentList $a -WorkingDirectory $work
     Say $T.started 'Green'
@@ -533,7 +534,7 @@ $isProject = (-not (Test-IsKitRepo $Root)) -and $existing -and ($existing.interv
 
 # ---- existing project: menu (or -Change from bones.ps1 tier) ----
 if ($Change -and -not $existing) { Say 'No bones/profile.yaml here: run MULAI.cmd in your game project folder.' 'Red'; Pause-End; Stop-Setup 1 }
-if ($isProject -or $Change) {
+if (($isProject -and -not $DryRun) -or $Change) {   # a simulation of a NEW project also runs inside a game repo (CI)
     $choice = '2'; if (-not $Change) { $choice = Ask $T.menu '1' }
     switch ($choice) {
         '1' { Start-Guide $Root $false; Stop-Setup 0 }

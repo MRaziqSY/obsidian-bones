@@ -5,13 +5,13 @@
     "allow": [
       "Bash(git status)", "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)",
       "Bash(git add *)", "Bash(git commit *)", "Bash(git push)", "Bash(git push -u origin *)", "Bash(git pull *)", "Bash(git fetch *)",
-      "Bash(git switch *)", "Bash(git checkout -b *)", "Bash(git branch *)", "Bash(git worktree *)",
+      "Bash(git switch *)", "Bash(git checkout -b *)", "Bash(git branch --list *)", "Bash(git branch --show-current)", "Bash(git worktree list)", "Bash(git worktree add *)",
       "Bash(gh issue *)", "Bash(gh pr create *)", "Bash(gh pr view *)", "Bash(gh pr diff *)", "Bash(gh pr checks *)", "Bash(gh pr list *)", "Bash(gh pr comment *)",
       "Bash(gh run *)", "Bash(gh release view *)", "Bash(gh auth status)",
       "Bash(pwsh scripts/bones.ps1 *)", "Bash(pwsh -File scripts/bones.ps1 *)",
       "PowerShell(git status)", "PowerShell(git status *)", "PowerShell(git diff *)", "PowerShell(git log *)", "PowerShell(git show *)",
       "PowerShell(git add *)", "PowerShell(git commit *)", "PowerShell(git push)", "PowerShell(git push -u origin *)", "PowerShell(git pull *)", "PowerShell(git fetch *)",
-      "PowerShell(git switch *)", "PowerShell(git checkout -b *)", "PowerShell(git branch *)", "PowerShell(git worktree *)",
+      "PowerShell(git switch *)", "PowerShell(git checkout -b *)", "PowerShell(git branch --list *)", "PowerShell(git branch --show-current)", "PowerShell(git worktree list)", "PowerShell(git worktree add *)",
       "PowerShell(gh issue *)", "PowerShell(gh pr create *)", "PowerShell(gh pr view *)", "PowerShell(gh pr diff *)", "PowerShell(gh pr checks *)", "PowerShell(gh pr list *)", "PowerShell(gh pr comment *)",
       "PowerShell(gh run *)", "PowerShell(gh release view *)", "PowerShell(gh auth status)",
       "PowerShell(pwsh scripts/bones.ps1 *)", "PowerShell(pwsh -File scripts/bones.ps1 *)", "PowerShell(./scripts/bones.ps1 *)", "PowerShell(.\\scripts\\bones.ps1 *)"
