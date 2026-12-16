@@ -267,7 +267,9 @@ function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
     $err = ''; if (Test-Path $errLog) { $err = Read-Utf8File $errLog }
     if (Test-Path $outFile) { $out = Read-Utf8File $outFile }   # Codex writes its final answer to a file (-o); its progress goes to stderr
     $bad = '(?i)(usage limit|rate limit|quota exceeded|not signed in|not logged in|please run /login|could ?n.t (read|open|access)|access (to the file )?(was )?denied|permission denied)'
-    if ($code -ne 0 -or $out.Trim().Length -lt 200 -or $out -match $bad -or $err -match '(?i)(not signed in|not logged in|please run /login|usage limit)') { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
+    # refusals appear at the start of an answer; the rest may quote code that contains these words (the diff is echoed to stderr too)
+    $head = $out.Trim(); if ($head.Length -gt 300) { $head = $head.Substring(0, 300) }
+    if ($code -ne 0 -or $out.Trim().Length -lt 200 -or $head -match $bad) { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
     return $out.Trim()
 }
 
