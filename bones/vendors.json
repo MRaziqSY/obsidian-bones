@@ -32,7 +32,7 @@
       "auto": { "type": "winget", "id": "Anthropic.Claude" }, "url": "https://claude.ai/download",
       "open": "claude --desktop",
       "manual": { "id": ["Klik \"Download for Windows\", buka berkasnya, ikuti petunjuk.", "Buka Claude, login dengan akun yang berlangganan."], "en": ["Click \"Download for Windows\", open the file, follow the steps.", "Open Claude and sign in with the subscribed account."] },
-      "howto": { "id": "Di Claude: tab Code -> pastikan folder proyek terpilih -> tempel (Ctrl+V) -> Enter.", "en": "In Claude: Code tab -> make sure the project folder is selected -> paste (Ctrl+V) -> Enter." },
+      "howto": { "id": "Di Claude: tab Code -> pastikan folder proyek terpilih (ditanya \"trust this folder?\" -> klik Trust/Yes) -> tempel (Ctrl+V) -> Enter.", "en": "In Claude: Code tab -> make sure the project folder is selected (asked \"trust this folder?\" -> click Trust/Yes) -> paste (Ctrl+V) -> Enter." },
       "watch": ["https://claude.ai/download"] },
     "chatgpt_app": { "label": "ChatGPT desktop (Codex) (aplikasi utama / main app)", "app": true, "startmenu": "ChatGPT",
       "auto": { "type": "winget", "id": "9PLM9XGG6VKS", "source": "msstore" }, "url": "https://learn.chatgpt.com/docs/windows/windows-app",

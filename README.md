@@ -59,8 +59,8 @@ Details: `bones/tiers.md`. The human owner approves every merge.
 You do not need to read anything: the AI guides you. For people who like reading (or for an observer of a first test):
 | | Indonesian | English |
 |---|---|---|
-| 1-page Start Card | [obsidian-bones_Kartu_Mulai_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.1/obsidian-bones_Kartu_Mulai_ID.pdf) | [obsidian-bones_Start_Card_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.1/obsidian-bones_Start_Card_EN.pdf) |
-| Full guide | [obsidian-bones_Panduan_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.1/obsidian-bones_Panduan_ID.pdf) | [obsidian-bones_Guide_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.1/obsidian-bones_Guide_EN.pdf) |
+| 1-page Start Card | [obsidian-bones_Kartu_Mulai_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/latest/download/obsidian-bones_Kartu_Mulai_ID.pdf) | [obsidian-bones_Start_Card_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/latest/download/obsidian-bones_Start_Card_EN.pdf) |
+| Full guide | [obsidian-bones_Panduan_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/latest/download/obsidian-bones_Panduan_ID.pdf) | [obsidian-bones_Guide_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/latest/download/obsidian-bones_Guide_EN.pdf) |
 
 ## License
 MIT - Copyright (c) 2026 Muhammad Raziq Syuhada.

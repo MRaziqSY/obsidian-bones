@@ -4,7 +4,9 @@ name: kit
 on:
   push:
     branches: [main]
+    paths: ['scripts/**', 'bones/**', '.github/**', 'AGENTS.md', '*.cmd']
   pull_request:
+    paths: ['scripts/**', 'bones/**', '.github/**', 'AGENTS.md', '*.cmd']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,10 +47,12 @@ jobs:
       - name: Setup simulation - change tier of an existing project (Normal -> Magnum)
         shell: powershell
         run: |
-          Copy-Item bones/profile.example.yaml bones/profile.yaml
+          $keep = Join-Path $env:RUNNER_TEMP 'profile.keep.yaml'; $had = Test-Path bones/profile.yaml
+          if ($had) { Copy-Item bones/profile.yaml $keep }
+          Copy-Item bones/profile.example.yaml bones/profile.yaml -Force
           $o = Join-Path $env:RUNNER_TEMP 'sim-change'
           powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Change -Simulate all -Answers scripts/tests/setup_answers_change.txt -OutDir $o
-          Remove-Item bones/profile.yaml
+          if ($had) { Copy-Item $keep bones/profile.yaml -Force } else { Remove-Item bones/profile.yaml }
           $t = Get-Content -Raw (Join-Path $o 'profile.yaml')
           if ($t -notmatch '(?m)^tier: magnum' -or $t -notmatch '(?m)^  reviewer: codex' -or $t -notmatch 'lighthouse keeper') { Write-Host $t; exit 1 }
           Write-Host '  [ OK ] tier change keeps the game and swaps the AI team'

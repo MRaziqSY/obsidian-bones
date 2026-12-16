@@ -15,6 +15,29 @@ function Write-Utf8File([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding($false)))
 }
 
+# JSON with 2-space indentation, identical in Windows PowerShell 5.1 and PowerShell 7 (5.1's ConvertTo-Json indents oddly)
+function ConvertTo-PrettyJson($Object, [int]$Depth = 10) {
+    $c = $Object | ConvertTo-Json -Depth $Depth -Compress
+    $sb = New-Object System.Text.StringBuilder; $ind = 0; $inStr = $false; $esc = $false
+    for ($i = 0; $i -lt $c.Length; $i++) {
+        $ch = $c[$i]
+        if ($inStr) { [void]$sb.Append($ch); if ($esc) { $esc = $false } elseif ($ch -eq '\') { $esc = $true } elseif ($ch -eq '"') { $inStr = $false }; continue }
+        switch ($ch) {
+            '"' { $inStr = $true; [void]$sb.Append($ch) }
+            { $_ -eq '{' -or $_ -eq '[' } {
+                $close = if ($ch -eq '{') { '}' } else { ']' }
+                if ($i + 1 -lt $c.Length -and $c[$i + 1] -eq $close) { [void]$sb.Append($ch).Append($close); $i++; break }
+                $ind++; [void]$sb.Append($ch).Append("`n").Append('  ' * $ind)
+            }
+            { $_ -eq '}' -or $_ -eq ']' } { $ind--; [void]$sb.Append("`n").Append('  ' * $ind).Append($ch) }
+            ',' { [void]$sb.Append(",`n").Append('  ' * $ind) }
+            ':' { [void]$sb.Append(': ') }
+            default { [void]$sb.Append($ch) }
+        }
+    }
+    return $sb.ToString()
+}
+
 function Read-Utf8File([string]$Path) { [IO.File]::ReadAllText($Path, (New-Object Text.UTF8Encoding($false))) }
 
 # --- Minimal YAML subset: nested maps by indentation, inline lists [a, b], scalars, # comments ---

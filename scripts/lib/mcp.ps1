@@ -53,11 +53,11 @@ function New-McpConfigs([int]$Stage, [string[]]$Extra) {
         }
     }
     $R = $script:Root
-    Write-Utf8File (Join-Path $R '.mcp.json') ((@{ mcpServers = $claude } | ConvertTo-Json -Depth 8) + "`n")
+    Write-Utf8File (Join-Path $R '.mcp.json') ((ConvertTo-PrettyJson @{ mcpServers = $claude }) + "`n")
     # Antigravity CLI reads AGENTS.md and .agents/skills by itself; its workspace MCP file is .agents/mcp_config.json
-    Write-Utf8File (Join-Path $R '.agents/mcp_config.json') ((@{ mcpServers = $agy } | ConvertTo-Json -Depth 8) + "`n")
+    Write-Utf8File (Join-Path $R '.agents/mcp_config.json') ((ConvertTo-PrettyJson @{ mcpServers = $agy }) + "`n")
     $old = Join-Path $R '.gemini'; if (Test-Path $old) { Remove-Item -Recurse -Force $old }
-    Write-Utf8File (Join-Path $R '.vscode/mcp.json') ((@{ servers = $vscode } | ConvertTo-Json -Depth 8) + "`n")
+    Write-Utf8File (Join-Path $R '.vscode/mcp.json') ((ConvertTo-PrettyJson @{ servers = $vscode }) + "`n")
     Write-Utf8File (Join-Path $R '.codex/config.toml') $toml.ToString()
     return @($servers | ForEach-Object { $_.Name })
 }

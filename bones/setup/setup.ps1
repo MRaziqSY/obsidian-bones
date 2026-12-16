@@ -529,7 +529,7 @@ Say ''; Say $T.title 'Green'
 if ($DryRun) { Say ("{0} {1}" -f $T.sim, ($SimMissing -join ', ')) 'Magenta' }
 $ProfilePath = Join-Path $Root 'bones\profile.yaml'
 $existing = $null; if (Test-Path $ProfilePath) { $existing = Get-BonesYaml 'bones/profile.yaml' }
-$isProject = (-not (Test-IsKitRepo $Root)) -and $existing -and ($existing.interview_done -eq $true)
+$isProject = (-not (Test-IsKitRepo $Root)) -and $existing -and ($existing.interview_done -ne $false)   # kit 0.1.0 profiles have no interview_done line
 
 # ---- existing project: menu (or -Change from bones.ps1 tier) ----
 if ($Change -and -not $existing) { Say 'No bones/profile.yaml here: run MULAI.cmd in your game project folder.' 'Red'; Pause-End; Stop-Setup 1 }

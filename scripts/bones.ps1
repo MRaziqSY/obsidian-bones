@@ -230,6 +230,14 @@ function Get-TeamCli([string]$Role) {
     $p = Get-Profile
     $v = ''
     if ($p.team) { $v = [string]$p.team.$Role }
+    if (-not $v -and $p.team -and $p.team.models) {
+        # profiles from kit 0.1.0 have no team.main / team.reviewer: derive them from the roles
+        foreach ($k in @($p.team.models.Keys)) {
+            $roles = @($p.team.models[$k].roles)
+            if ($Role -eq 'main' -and ($roles -contains 'executor' -or $roles -contains 'advisor')) { $v = $k; break }
+            if ($Role -eq 'reviewer' -and $roles -contains 'reviewer') { $v = $k; break }
+        }
+    }
     if (-not $v) { if ($Role -eq 'main') { $v = 'claude' } else { $v = 'agy' } }
     if ($v -eq 'gemini') { $v = 'agy' }
     return $v
@@ -238,10 +246,15 @@ function Get-TeamCli([string]$Role) {
 function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
     $t = $CLIs[$Cli]; $exe = Get-CliExe $Cli
     if (-not $exe) { return $null }
+    $st = @($t.status | Where-Object { $_ })
+    if ($st.Count -gt 0) { & $exe @st *> $null; if ($LASTEXITCODE -ne 0) { Write-Warn2 "$($t.label) is not signed in (MULAI.cmd -> 3)"; return $null } }
     $a = @($t.review | ForEach-Object { if ($_ -eq '{prompt}') { $Instr } else { $_ } })
     Push-Location $Dir
-    try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $out = (& $exe @a 2>&1 | Out-String); $code = $LASTEXITCODE; $ErrorActionPreference = $prev } finally { Pop-Location }
-    if ($code -ne 0 -or $out.Trim().Length -lt 40 -or $out -match '(?i)(usage limit|rate limit|quota|not signed in|not logged in|please run /login)') { Write-Warn2 "$($t.label) could not review (exit $code)"; return $null }
+    $errLog = Join-Path $script:Root "logs/review-$Cli-stderr.txt"
+    New-Item -ItemType Directory -Force -Path (Split-Path $errLog) | Out-Null
+    try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $out = (& $exe @a 2> $errLog | Out-String); $code = $LASTEXITCODE; $ErrorActionPreference = $prev } finally { Pop-Location }
+    $err = ''; if (Test-Path $errLog) { $err = Read-Utf8File $errLog }
+    if ($code -ne 0 -or $out.Trim().Length -lt 40 -or ($out + $err) -match '(?i)(usage limit|rate limit|quota exceeded|not signed in|not logged in|please run /login)') { Write-Warn2 "$($t.label) could not review (exit $code; details in logs/review-$Cli-stderr.txt)"; return $null }
     return $out.Trim()
 }
 
@@ -256,9 +269,9 @@ function Invoke-Review {
     $cands += (Get-TeamCli 'reviewer')
     $p = Get-Profile; if ($p.team -and $p.team.models) { $cands += @($p.team.models.Keys) }
     $cands = @($cands | Where-Object { $CLIs.Contains($_) } | Select-Object -Unique)
-    $rev = $cands | Where-Object { [string]$CLIs[$_].vendor -ne $authorVendor -and (Get-CliExe $_) } | Select-Object -First 1
-    $fallback = $false
-    if (-not $rev) { $rev = Get-TeamCli 'main'; $fallback = $true; Write-Warn2 "no reviewer from another vendor available -> fresh session of $rev (Solo rule)" }
+    $others = @($cands | Where-Object { [string]$CLIs[$_].vendor -ne $authorVendor -and (Get-CliExe $_) })
+    $main = Get-TeamCli 'main'
+    $others = @($others | Where-Object { $_ -ne $main }) + @($others | Where-Object { $_ -eq $main })
     Push-Location $script:Root
     try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null } finally { Pop-Location }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
@@ -281,14 +294,19 @@ $checks
 $diff
 "@
     Write-Utf8File (Join-Path $dir '.bones-review.md') $prompt
-    if ($Opt.Interactive) { Start-Cli $rev $dir ("Read the file .bones-review.md in this folder and follow it.") ; return }
     $instr = 'Read the file .bones-review.md in the current folder and follow it exactly. Reply only with the review text.'
-    Write-Info "$($CLIs[$rev].label) is reviewing PR #$n (read-only, 1-5 minutes) ..."
-    $text = Get-ReviewText $rev $dir $instr
-    if (-not $text -and -not $fallback) {
-        $rev = Get-TeamCli 'main'; $fallback = $true
-        Write-Info "fallback: fresh read-only session of $($CLIs[$rev].label) ..."
-        $text = Get-ReviewText $rev $dir $instr
+    if ($Opt.Interactive) { $r = $main; if ($others.Count -gt 0) { $r = $others[0] }; Start-Cli $r $dir 'Read the file .bones-review.md in this folder and follow it.'; return }
+    # try every reviewer of another vendor (missing sign-in or quota -> next), then a fresh read-only session of the main AI (Solo rule)
+    $text = $null; $rev = $null; $fallback = $false
+    foreach ($c in $others) {
+        Write-Info "$($CLIs[$c].label) is reviewing PR #$n (read-only, 1-5 minutes) ..."
+        $text = Get-ReviewText $c $dir $instr
+        if ($text) { $rev = $c; break }
+    }
+    if (-not $text) {
+        $rev = $main; $fallback = $true
+        Write-Warn2 "no reviewer of another vendor could review -> fresh read-only session of $($CLIs[$main].label) (Solo rule)"
+        $text = Get-ReviewText $main $dir $instr
     }
     if (-not $text) { throw 'no reviewer could finish. Check sign-in / quota: bones.ps1 doctor' }
     $note = ''; if ($fallback) { $note = ' (fallback: same vendor as the author, fresh session)' }
@@ -313,7 +331,7 @@ function Invoke-Go {
     try { git pull --ff-only --quiet 2>$null } catch { } finally { Pop-Location }
     $lang = [string]$p.owner.language
     $cli = Get-TeamCli 'main'
-    $done = ($p.interview_done -eq $true) -and (Test-Path (Join-Path $script:Root 'bones/profile.yaml'))
+    $done = ($p.interview_done -ne $false) -and (Test-Path (Join-Path $script:Root 'bones/profile.yaml'))   # kit 0.1.0 profiles have no interview_done line
     if (-not $done) {
         $msg = if ($lang -eq 'id') { 'Profil proyek belum ada. Minta saya menjalankan MULAI.cmd, atau jalankan skill interview. Pandu saya penuh dalam Bahasa Indonesia; saya tidak membaca dokumen.' } else { 'The project profile is missing. Ask me to run START.cmd, or run the interview skill. Guide me fully; I do not read documents.' }
     } elseif ($Opt.First) {
@@ -323,6 +341,7 @@ function Invoke-Go {
     }
     $ui = [string]$p.ui; if (-not $ui) { $ui = 'app' }
     $app = ''; if ($p.team) { $app = [string]$p.team.app }
+    if (-not $app) { foreach ($sp in $Vendors.subscriptions.PSObject.Properties) { if ($sp.Value.main -eq $cli) { $app = [string]$sp.Value.app } } }
     if ($ui -eq 'app' -and $app -and $Apps.Contains($app) -and (Open-MainApp $app)) {
         try { Set-Clipboard -Value $msg } catch { }
         $how = [string]$Apps[$app].howto.en; $tip = 'Your first message is copied.'
@@ -387,7 +406,8 @@ function Invoke-Update {
         }
     }
     foreach ($gone in @('.gemini')) { $g = Join-Path $dir $gone; if (Test-Path $g) { Remove-Item -Recurse -Force $g } }
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'scripts/bones.ps1') sync | Out-Host
+    $ps = 'powershell'; if (Get-Command pwsh -ErrorAction SilentlyContinue) { $ps = 'pwsh' }
+    & $ps -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'scripts/bones.ps1') sync | Out-Host
     Push-Location $dir
     try {
         git add -A | Out-Null
