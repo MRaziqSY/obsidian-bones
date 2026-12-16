@@ -8,7 +8,7 @@ Works with Claude Code, Codex, Gemini CLI and GitHub Copilot through one `AGENTS
 
 ## Start in 3 steps (Windows 10/11)
 1. Click **Use this template -> Create a new repository** (or, if you have no Git yet: **Code -> Download ZIP**, extract it).
-2. Double-click **`MULAI.cmd`** (Indonesian for "start"; `START.cmd` is the same). It installs what you choose (Git, GitHub CLI, PowerShell 7, uv, Node.js, Godot 4.8, AI CLIs), logs you in to GitHub, creates your repo from the template if you came from the ZIP, and runs `bones.ps1 init`.
+2. Double-click **`MULAI.cmd`** (Indonesian for "start"; `START.cmd` is the same). Pick a language and a tier; it shows a **download checklist** for that tier (Git, GitHub CLI, PowerShell 7, uv, Node.js, Godot 4.8, the AI CLIs) and installs what is missing **automatically** or guides you **manually**, step by step. Your game project starts only when every required item is ticked; then it logs you in to GitHub, creates your repo from the template if you came from the ZIP, and runs `bones.ps1 init`.
 3. Open your AI tool in the repo folder (`gemini`, `claude`, `codex` or `copilot`) and type: **start the interview**.
 
 No CLI at all? Use the web mode: `bones/web/README.md`.
@@ -17,7 +17,7 @@ No CLI at all? Use the web mode: `bones/web/README.md`.
 | Path | What |
 |---|---|
 | `AGENTS.md` (+ `CLAUDE.md` = `@AGENTS.md`, `.gemini/settings.json`) | the only rule file, <= 6 KB, checked by CI |
-| `bones/` | interview, stages 0-8, tiers (Zero / Normal / Magnum), budgets, lessons, 30 skills, MCP catalog, genre modules, web prompts, setup |
+| `bones/` | interview, stages 0-8, tiers (Zero / Normal / Magnum), budgets, lessons, 31 skills, MCP catalog, genre modules, web prompts, setup |
 | `scripts/bones.ps1` | `init`, `doctor`, `stage`, `sync`, `task`, `review`, `status`, `check`, `bench`, `soak`, `disclosure` |
 | `docs/` | Game Soul card, one-page GDD, scope ladder, risk map, glossary, ADRs, STATUS, playtest form |
 | `assets/LEDGER.csv` | where every asset came from (license, AI tool) - CI rejects assets without a row |

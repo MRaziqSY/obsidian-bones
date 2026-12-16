@@ -8,6 +8,11 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 - Reply in the user's language. Write code, commit messages, Issues and PR titles in English unless `bones/profile.yaml` says otherwise.
 - Player-facing text goes through the engine's translation table, never hard-coded.
 
+## 0b. Guide the owner fully
+- Assume the owner reads NOTHING but your messages (no PDF, no docs). Guide every step: one short sentence on what happened, then ONE next action (exact button or answer).
+- Run commands yourself (`bones.ps1` sync, stage, task/review `-NewWindow`, play, check). Ask the owner only for what needs a human: sign-ins, taste, approving, merging.
+- "What now?" / "apa selanjutnya?" -> skill `guide`.
+
 ## 1. Where things are
 - `bones/profile.yaml` - owner, tier, models and roles, current stage. Read it first. If it is missing or says `interview_done: false`, run the `interview` skill.
 - `bones/STAGES.md` - stages 0-8 and their exit gates.

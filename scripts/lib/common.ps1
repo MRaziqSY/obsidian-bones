@@ -87,10 +87,15 @@ function Find-Godot {
         $c = Get-Command $n -ErrorAction SilentlyContinue
         if ($c) { return $c.Source }
     }
+    $userGodot = [Environment]::GetEnvironmentVariable('GODOT', 'User')
+    if ($userGodot -and (Test-Path $userGodot)) { return $userGodot }
     if ($script:OnWindows -and $env:LOCALAPPDATA) {
-        $hit = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs\Godot') -Filter 'Godot_v*_console.exe' -Recurse -ErrorAction SilentlyContinue |
-            Sort-Object FullName -Descending | Select-Object -First 1
-        if ($hit) { return $hit.FullName }
+        # winget installs Godot as a portable zip without a `godot` command (unless admin), so search its package folder too
+        foreach ($d in @('Programs\Godot', 'Microsoft\WinGet\Packages')) {
+            $hit = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA $d) -Filter 'Godot_v4*_console.exe' -Recurse -ErrorAction SilentlyContinue |
+                Sort-Object FullName -Descending | Select-Object -First 1
+            if ($hit) { return $hit.FullName }
+        }
     }
     return $null
 }

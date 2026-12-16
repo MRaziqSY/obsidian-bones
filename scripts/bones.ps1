@@ -13,7 +13,9 @@
   bench                         run the benchmark scene and compare with bones/budgets.yaml
   soak [-Minutes 10]            long run, memory trend
   disclosure                    AI-use disclosure text from assets/LEDGER.csv
-  CLIs: claude | codex | gemini | copilot.  Add -NoLaunch to print the command instead of starting it.
+  play | editor                 run the game / open the Godot editor (window)
+  CLIs: claude | codex | gemini | copilot.  -NewWindow starts the CLI in a new window (use it from inside an AI session);
+  -NoLaunch prints the command instead of starting it.
 #>
 param(
     [Parameter(Position = 0)][string]$Command = 'help',
@@ -25,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib/checks.ps1')
 
 # ---- argument parsing (accepts --model x, -Model x, -Minutes n, -Yes, -NoLaunch) ----
-$Opt = @{ Model = $null; Minutes = 10; Yes = $false; NoLaunch = $false; Number = $null }
+$Opt = @{ Model = $null; Minutes = 10; Yes = $false; NoLaunch = $false; NewWindow = $false; Number = $null }
 $i = 0; $restArr = @($Rest | Where-Object { $null -ne $_ })
 while ($i -lt $restArr.Count) {
     $a = [string]$restArr[$i]
@@ -34,6 +36,7 @@ while ($i -lt $restArr.Count) {
         '^--?minutes$'  { $Opt.Minutes = [int]$restArr[$i + 1]; $i++ ; break }
         '^--?yes$'      { $Opt.Yes = $true; break }
         '^--?nolaunch$' { $Opt.NoLaunch = $true; break }
+        '^--?newwindow$' { $Opt.NewWindow = $true; break }
         '^\d+$'         { $Opt.Number = [int]$a; break }
     }
     $i++
@@ -60,6 +63,14 @@ function Start-Cli([string]$Cli, [string]$Dir, [string]$Prompt) {
     if ($Opt.NoLaunch -or -not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) {
         if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { Write-Warn2 "$($c.Exe) is not installed. Install: $($c.Install)" }
         Write-Info "Start it yourself:  cd `"$Dir`"  then  $($c.Exe)  and paste the text of .bones-prompt.txt"
+        return
+    }
+    if ($Opt.NewWindow) {
+        $shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
+        $pre = ($argList | Select-Object -SkipLast 1) -join ' '
+        $cmd = "Set-Location -LiteralPath '$Dir'; `$p = Get-Content -Raw '.bones-prompt.txt'; $($c.Exe) $pre `$p"
+        Start-Process $shell -ArgumentList '-NoExit', '-Command', $cmd
+        Write-Ok "$($c.Exe) started in a new window in $Dir"
         return
     }
     Push-Location $Dir
@@ -298,5 +309,7 @@ switch ($Command.ToLower()) {
     'bench'      { if (-not (Invoke-Bench)) { exit 1 } }
     'soak'       { if (-not (Invoke-Soak)) { exit 1 } }
     'disclosure' { Invoke-Disclosure }
+    'play'       { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '--path', (Join-Path $script:Root 'game'); Write-Ok 'game window started' }
+    'editor'     { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '-e', '--path', (Join-Path $script:Root 'game'); Write-Ok 'Godot editor started' }
     default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 18 | Select-Object -Skip 1 | Out-String) }
 }
