@@ -14,6 +14,7 @@ game:
 tier: zero
 stage: 0
 interview_done: true
+work_mode: auto
 team:
   size: 2
   config: duo

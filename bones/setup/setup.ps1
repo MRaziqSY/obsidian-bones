@@ -21,10 +21,13 @@ $TX = @{
   pick = 'Pilih 1, 2 atau 3'; subq = 'Langganan apa yang Anda punya? 1 = Claude Pro/Max  2 = ChatGPT Plus/Pro  3 = Google AI Pro'
   list = 'DAFTAR PERIKSA UNDUHAN (wajib untuk tier Anda)'; opt = 'Opsional'; have = 'sudah ada'; miss = 'BELUM ADA'
   allok = 'Semua yang wajib sudah terpasang. Proyek gim boleh dimulai.'
-  howq = 'Pasang yang BELUM ADA dengan cara apa?  1 = OTOMATIS (disarankan; skrip mengunduh & memasang sendiri)   2 = MANUAL (saya pandu langkah demi langkah)'
+  howq = 'Pasang yang BELUM ADA dengan cara apa?  1/o = OTOMATIS (disarankan; skrip mengunduh & memasang sendiri)   2/m = MANUAL (saya pandu langkah demi langkah)'
   yes = 'Setiap kali Windows bertanya "Do you want to allow this app to make changes?", klik Yes.'
+  switch = 'Jalur bisa ditukar KAPAN SAJA, sepuasnya: ketik o = OTOMATIS atau m = MANUAL di setiap pertanyaan.'
+  afterAuto = 'Belum terpasang. m = panduan MANUAL, o = coba OTOMATIS lagi, s = lewati'
+  afterMan = 'Enter/c = cek ulang setelah selesai, o = pasang OTOMATIS sekarang, s = lewati'
   inst = 'memasang'; man = 'PANDUAN MANUAL'; done = 'Sudah selesai? Tekan Enter untuk memeriksa ulang (ketik s untuk melewati butir ini)'
-  still = 'Masih ada butir wajib yang BELUM ADA:'; again = 'Pilih: 1 = coba OTOMATIS lagi   2 = MANUAL   3 = keluar (jalankan MULAI.cmd lagi nanti)'
+  still = 'Masih ada butir wajib yang BELUM ADA:'; again = 'Pilih: 1/o = OTOMATIS   2/m = MANUAL   3 = keluar (jalankan MULAI.cmd lagi nanti)'
   gate = 'Proyek gim belum dimulai karena daftar periksa belum lengkap. Jalankan MULAI.cmd lagi setelah memasang.'
   optq = 'Pasang juga (opsional)?'; noWinget = 'winget (App Installer) belum ada. Microsoft Store akan terbuka pada "App Installer": klik Get/Update, lalu jalankan MULAI.cmd lagi. Atau pilih 2 (MANUAL).'
   ghlogin = 'Login GitHub: kode muncul di bawah, browser terbuka; tempel kode lalu klik Authorize. Belum punya akun? Buat dulu di https://github.com/signup (gratis).'
@@ -42,10 +45,13 @@ $TX = @{
   pick = 'Choose 1, 2 or 3'; subq = 'Which subscription do you have? 1 = Claude Pro/Max  2 = ChatGPT Plus/Pro  3 = Google AI Pro'
   list = 'DOWNLOAD CHECKLIST (required for your tier)'; opt = 'Optional'; have = 'installed'; miss = 'MISSING'
   allok = 'Everything required is installed. The game project may start.'
-  howq = 'Install the MISSING items how?  1 = AUTOMATIC (recommended; the script downloads & installs)   2 = MANUAL (I guide you step by step)'
+  howq = 'Install the MISSING items how?  1/o = AUTOMATIC (recommended; the script downloads & installs)   2/m = MANUAL (I guide you step by step)'
   yes = 'Whenever Windows asks "Do you want to allow this app to make changes?", click Yes.'
+  switch = 'You can switch ANY TIME, as often as you like: type o = AUTOMATIC or m = MANUAL at every prompt.'
+  afterAuto = 'Still missing. m = MANUAL guide, o = try AUTOMATIC again, s = skip'
+  afterMan = 'Enter/c = check again when done, o = install AUTOMATICALLY now, s = skip'
   inst = 'installing'; man = 'MANUAL GUIDE'; done = 'Finished? Press Enter to check again (type s to skip this item)'
-  still = 'Required items still MISSING:'; again = 'Choose: 1 = try AUTOMATIC again   2 = MANUAL   3 = quit (run MULAI.cmd again later)'
+  still = 'Required items still MISSING:'; again = 'Choose: 1/o = AUTOMATIC   2/m = MANUAL   3 = quit (run MULAI.cmd again later)'
   gate = 'The game project did not start because the checklist is incomplete. Run MULAI.cmd again after installing.'
   optq = 'Also install (optional)?'; noWinget = 'winget (App Installer) is missing. The Microsoft Store opens on "App Installer": click Get/Update, then run MULAI.cmd again. Or choose 2 (MANUAL).'
   ghlogin = 'GitHub login: a code appears below and your browser opens; paste the code and click Authorize. No account? Create one first at https://github.com/signup (free).'
@@ -134,20 +140,35 @@ function Install-Auto([string]$k) {
     Refresh-Path
 }
 
-function Install-Manual([string]$k) {
+function Show-Manual([string]$k) {
     $tool = $Tools[$k]
-    while ($true) {
-        Say ''; Say ("  {0}: {1}" -f $T.man, $tool.Label) 'Cyan'
-        Say ("  1. {0} {1}" -f $T.openurl, $tool.Url)
-        $n = 2; foreach ($s in $tool[$Lang]) { Say ("  {0}. {1}" -f $n, $s); $n++ }
-        Say ("  {0}. {1}" -f $n, $T.yes)
-        Say ("  -> {0}: [x] {1}" -f $T.ok, $tool.Label) 'Green'
-        if (-not $DryRun) { try { Start-Process $tool.Url } catch { } }
-        $a = Read-Host $T.done
-        if ($a -match '^[sS]') { return }
-        Refresh-Path
-        if ($DryRun -or (Test-Tool $k)) { return }
-        Say ("  [ ] {0} {1}" -f $tool.Label, $T.miss) 'Yellow'
+    Say ''; Say ("  {0}: {1}" -f $T.man, $tool.Label) 'Cyan'
+    Say ("  1. {0} {1}" -f $T.openurl, $tool.Url)
+    $n = 2; foreach ($s in $tool[$Lang]) { Say ("  {0}. {1}" -f $n, $s); $n++ }
+    Say ("  {0}. {1}" -f $n, $T.yes)
+    Say ("  -> {0}: [x] {1}" -f $T.ok, $tool.Label) 'Green'
+    if (-not $DryRun) { try { Start-Process $tool.Url } catch { } }
+}
+
+# One missing item. The owner can switch AUTOMATIC <-> MANUAL at every prompt, as often as they like;
+# the last choice becomes the mode for the next items too ($script:Mode).
+function Resolve-Item([string]$k) {
+    $tries = 0
+    while ($tries -lt 8) {
+        $tries++
+        if ($script:Mode -eq 'auto') {
+            Install-Auto $k
+            if ($DryRun -or (Test-Tool $k)) { return }
+            Say ("  [ ] {0} {1}" -f $Tools[$k].Label, $T.miss) 'Yellow'
+            $a = AskDef $T.afterAuto 'm'
+        } else {
+            Show-Manual $k
+            $a = AskDef $T.afterMan 'c'
+            if ($a -match '^[cC]$') { Refresh-Path; if ($DryRun -or (Test-Tool $k)) { return }; Say ("  [ ] {0} {1}" -f $Tools[$k].Label, $T.miss) 'Yellow'; continue }
+        }
+        if ($a -match '^[oOaA]') { $script:Mode = 'auto' }
+        elseif ($a -match '^[mM]') { $script:Mode = 'manual' }
+        elseif ($a -match '^[sS]') { return }
     }
 }
 
@@ -173,16 +194,23 @@ switch ($tier) {
 
 # ---------------- 2-4) checklist, install, gate ----------------
 $missing = Show-Checklist $req $opt
-$mode = $null; $round = 0
+$script:Mode = $null; $round = 0
 while ($missing.Count -gt 0) {
     $round++; if ($round -gt 6) { Say $T.gate 'Red'; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
-    if ($null -eq $mode) { $mode = AskDef $T.howq '1' }
-    if ($mode -eq '1') { Say $T.yes 'DarkGray'; foreach ($k in $missing) { Install-Auto $k } }
-    elseif ($mode -eq '2') { foreach ($k in $missing) { Install-Manual $k } }
-    else { Say $T.gate 'Red'; Read-Host $T.enter; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
+    if ($null -eq $script:Mode) {
+        $h = AskDef $T.howq '1'
+        if ($h -match '^(2|[mM])') { $script:Mode = 'manual' } elseif ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } else { Say $T.gate 'Red'; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
+        Say $T.switch 'DarkGray'
+    }
+    if ($script:Mode -eq 'auto') { Say $T.yes 'DarkGray' }
+    foreach ($k in $missing) { Resolve-Item $k }
     if ($DryRun) { $SimMissing = @() }   # simulation: pretend the install worked so the gate can be seen opening
     $missing = Show-Checklist $req $opt
-    if ($missing.Count -gt 0) { Say $T.still 'Yellow'; $mode = AskDef $T.again '2' }
+    if ($missing.Count -gt 0) {
+        Say $T.still 'Yellow'
+        $h = AskDef $T.again '2'
+        if ($h -match '^(1|[oOaA])') { $script:Mode = 'auto' } elseif ($h -match '^(2|[mM])') { $script:Mode = 'manual' } else { Say $T.gate 'Red'; Read-Host $T.enter; try { Stop-Transcript | Out-Null } catch { }; exit 1 }
+    }
 }
 Say $T.allok 'Green'
 foreach ($k in $opt) { if (-not (Test-Tool $k)) { if ((AskDef ("{0} {1} (y/n)" -f $T.optq, $Tools[$k].Label) 'n') -match '^[yY]') { Install-Auto $k } } }

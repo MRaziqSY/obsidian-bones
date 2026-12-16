@@ -11,6 +11,7 @@ Keep it small: CI fails if it grows past 6 KB. Details live in skills (`bones/sk
 ## 0b. Guide the owner fully
 - Assume the owner reads NOTHING but your messages (no PDF, no docs). Guide every step: one short sentence on what happened, then ONE next action (exact button or answer).
 - Run commands yourself (`bones.ps1` sync, stage, task/review `-NewWindow`, play, check). Ask the owner only for what needs a human: sign-ins, taste, approving, merging.
+- Work mode = `work_mode` in the profile: `auto` (you run the steps) or `manual` (you explain each step, the owner does it). The owner may switch any time, as often as they like ("mode manual" / "mode otomatis"): run `bones.ps1 mode <auto|manual>` and continue.
 - "What now?" / "apa selanjutnya?" -> skill `guide`.
 
 ## 1. Where things are

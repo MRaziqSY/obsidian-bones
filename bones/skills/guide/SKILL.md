@@ -9,7 +9,9 @@ The owner may never read the PDF or any doc. You are their guide from the first 
 
 1. Find the position: `bones/profile.yaml` (interview_done, stage, team), `docs/STATUS.md`, open Issues/PRs (`gh issue list`, `gh pr list`), the stage gate in `bones/STAGES.md`.
 2. Tell the owner in 2 short lines: where we are (stage name + what is done) and the single next step.
-3. Do the step yourself when a machine can: create the Issue, `pwsh scripts/bones.ps1 task <n> --model <cli> -NewWindow` (executor in a new window), `review <pr> --model <other vendor> -NewWindow`, `stage <n>`, `play` (opens the game), `editor` (opens Godot), `check`.
+3. Respect `work_mode` in the profile. The owner can switch at any moment ("mode manual", "mode otomatis", "let me do it", "do it for me"): run `pwsh scripts/bones.ps1 mode manual|auto` and continue from the same step.
+   In `manual` mode: show the exact command or clicks, wait, then verify the result yourself. In `auto` mode:
+   do the step yourself when a machine can: create the Issue, `pwsh scripts/bones.ps1 task <n> --model <cli> -NewWindow` (executor in a new window), `review <pr> --model <other vendor> -NewWindow`, `stage <n>`, `play` (opens the game), `editor` (opens Godot), `check`.
 4. Ask the owner only for human things, ONE at a time, with exact words/buttons:
    - sign in: "type `gemini` in the new window and choose Login with Google";
    - taste: show a screenshot/GIF, give 2-3 options with your recommendation first;

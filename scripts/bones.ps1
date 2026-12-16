@@ -14,6 +14,7 @@
   soak [-Minutes 10]            long run, memory trend
   disclosure                    AI-use disclosure text from assets/LEDGER.csv
   play | editor                 run the game / open the Godot editor (window)
+  mode <auto|manual>            switch how the AI works with you (any time, as often as you like)
   CLIs: claude | codex | gemini | copilot.  -NewWindow starts the CLI in a new window (use it from inside an AI session);
   -NoLaunch prints the command instead of starting it.
 #>
@@ -309,6 +310,17 @@ switch ($Command.ToLower()) {
     'bench'      { if (-not (Invoke-Bench)) { exit 1 } }
     'soak'       { if (-not (Invoke-Soak)) { exit 1 } }
     'disclosure' { Invoke-Disclosure }
+    'mode'       {
+        $m = [string]($restArr | Where-Object { $_ -match '^(auto|manual|otomatis)$' } | Select-Object -First 1)
+        if (-not $m) { throw 'Usage: bones.ps1 mode <auto|manual>' }
+        if ($m -eq 'otomatis') { $m = 'auto' }
+        $p = Join-Path $script:Root 'bones/profile.yaml'
+        if (-not (Test-Path $p)) { Copy-Item (Join-Path $script:Root 'bones/profile.example.yaml') $p }
+        $t = Read-Utf8File $p
+        if ($t -match '(?m)^work_mode:') { $t = [regex]::Replace($t, '(?m)^work_mode:.*$', "work_mode: $m") } else { $t = $t.TrimEnd() + "`nwork_mode: $m`n" }
+        Write-Utf8File $p $t
+        Write-Ok "work_mode: $m  (switch again any time: bones.ps1 mode auto|manual)"
+    }
     'play'       { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '--path', (Join-Path $script:Root 'game'); Write-Ok 'game window started' }
     'editor'     { $g = Find-Godot; if (-not $g) { throw 'Godot not found. Run doctor.' }; Start-Process $g -ArgumentList '-e', '--path', (Join-Path $script:Root 'game'); Write-Ok 'Godot editor started' }
     default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 18 | Select-Object -Skip 1 | Out-String) }

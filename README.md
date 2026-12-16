@@ -32,8 +32,14 @@ No CLI at all? Use the web mode: `bones/web/README.md`.
 | Team | 3+ | advisor + parallel executors (one worktree per Issue) + cross-vendor reviewer |
 The human owner approves every merge.
 
-## Guide (PDF)
-Full step-by-step guide in Indonesian and English: see the Releases page of this repository (`obsidian-bones-guide-ID.pdf`, `obsidian-bones-guide-EN.pdf`).
+## Guide (PDF) - optional
+You do not need to read anything: the AI guides you. For people who like reading (or for an observer of a first test):
+| | Indonesian | English |
+|---|---|---|
+| 1-page Start Card | [obsidian-bones_Kartu_Mulai_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.0/obsidian-bones_Kartu_Mulai_ID.pdf) | [obsidian-bones_Start_Card_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.0/obsidian-bones_Start_Card_EN.pdf) |
+| Full guide (23 pages) | [obsidian-bones_Panduan_ID.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.0/obsidian-bones_Panduan_ID.pdf) | [obsidian-bones_Guide_EN.pdf](https://github.com/MRaziqSY/obsidian-bones/releases/download/v0.1.0/obsidian-bones_Guide_EN.pdf) |
+
+Automatic or manual? Both, any time: in MULAI type `o` (automatic) or `m` (manual) at any prompt; while working, tell the AI "mode manual" / "mode otomatis" (`bones.ps1 mode manual|auto`).
 
 ## License
 MIT - Copyright (c) 2026 Muhammad Raziq Syuhada.
