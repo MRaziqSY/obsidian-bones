@@ -9,7 +9,7 @@ Works with Claude Code, Codex, Gemini CLI and GitHub Copilot through one `AGENTS
 ## Start in 3 steps (Windows 10/11)
 1. Click **Use this template -> Create a new repository** (or, if you have no Git yet: **Code -> Download ZIP**, extract it).
 2. Double-click **`MULAI.cmd`** (Indonesian for "start"; `START.cmd` is the same). Pick a language and a tier; it shows a **download checklist** for that tier (Git, GitHub CLI, PowerShell 7, uv, Node.js, Godot 4.8, the AI CLIs) and installs what is missing **automatically** or guides you **manually**, step by step. Your game project starts only when every required item is ticked; then it logs you in to GitHub, creates your repo from the template if you came from the ZIP, and runs `bones.ps1 init`.
-3. Open your AI tool in the repo folder (`gemini`, `claude`, `codex` or `copilot`) and type: **start the interview**.
+3. When MULAI asks **"Open the AI guide now?"**, press Enter. The AI opens in a new window and guides you through EVERYTHING from there (interview, tasks, playing the game, merging). You never need to read the guide; whenever you are lost, type **what now?** (Already set up? Open your AI in the repo folder and type: **start the interview**.)
 
 No CLI at all? Use the web mode: `bones/web/README.md`.
 
