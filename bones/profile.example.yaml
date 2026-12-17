@@ -11,13 +11,17 @@ game:
   genre_modules: [platformer-2d]
   engine: godot
   platforms: [windows, web]
+  loop:
+    core: "Carry the lamp to each beacon and light it before the wind blows it out."
+    fun: "The last-second dash when the flame flickers."
+    return: "A new coast every day and a friend's best time to beat."
 tier: normal
 subscription: claude
 stage: 0
 interview_done: true
 work_mode: auto
 ui: app
-kit_version: 0.1.5
+kit_version: 0.2.0
 team:
   size: 2
   config: duo

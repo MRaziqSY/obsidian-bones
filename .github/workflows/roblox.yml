@@ -1,0 +1,79 @@
+name: roblox
+# Roblox projects (engines/roblox): format, lint, types, build, Lune tests on a Linux runner. With the secret ROBLOX_API_KEY:
+# Jest-Roblox inside the TEST place (Open Cloud Luau Execution) and, on main, publish the TEST place.
+# In the kit itself it checks engines/roblox/template; in a Godot project it skips in seconds.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: roblox-cloud-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  roblox:
+    name: "Roblox: format, lint, types, build, Lune tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+      ROBLOX_TEST_UNIVERSE_ID: ${{ vars.ROBLOX_TEST_UNIVERSE_ID }}
+      ROBLOX_TEST_PLACE_ID: ${{ vars.ROBLOX_TEST_PLACE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the Roblox project
+        id: dir
+        run: |
+          if [ -f default.project.json ]; then d=.; elif [ -f engines/roblox/template/default.project.json ]; then d=engines/roblox/template; else d=; fi
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+          if [ -z "$d" ]; then echo "Not a Roblox project - nothing to do."; fi
+      - name: Install Rokit and the pinned tools (rokit.toml)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -sSf https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.sh | bash
+          echo "$HOME/.rokit/bin" >> "$GITHUB_PATH"
+          "$HOME/.rokit/bin/rokit" install --no-trust-check
+      - name: Format (StyLua)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: stylua --check src tests
+      - name: Lint (selene)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: selene src
+      - name: Type check (luau-lsp + Rojo sourcemap)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: |
+          rojo sourcemap default.project.json --output sourcemap.json
+          curl -sSfL https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau -o globalTypes.d.luau
+          luau-lsp analyze --platform=roblox --definitions:@roblox=globalTypes.d.luau --sourcemap=sourcemap.json src
+      - name: Build (Rojo)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: |
+          mkdir -p build
+          rojo build default.project.json --output build/game.rbxl
+          test -s build/game.rbxl
+      - name: Logic tests (Lune)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: lune run tests/run
+      - name: Jest-Roblox in the TEST place (Open Cloud; only with ROBLOX_API_KEY)
+        if: steps.dir.outputs.dir != ''
+        working-directory: ${{ steps.dir.outputs.dir }}
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ] || [ -z "$ROBLOX_TEST_PLACE_ID" ]; then echo "No ROBLOX_API_KEY secret / TEST place variables - skipped (engines/roblox/README.md section 3)."; exit 0; fi
+          wally install
+          rojo build test.project.json --output build/test.rbxl
+          python3 scripts/roblox/cloud_test.py build/test.rbxl
+      - name: Publish the TEST place (main only, with ROBLOX_API_KEY)
+        if: steps.dir.outputs.dir == '.' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          if [ -z "$ROBLOX_API_KEY" ] || [ -z "$ROBLOX_TEST_PLACE_ID" ]; then echo "No ROBLOX_API_KEY secret / TEST place variables - skipped."; exit 0; fi
+          python3 scripts/roblox/publish.py test build/game.rbxl

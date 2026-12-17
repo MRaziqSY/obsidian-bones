@@ -1,8 +1,9 @@
 # Canonical MCP catalog (K9). `pwsh scripts/bones.ps1 stage <n>` / `sync` generate every client's config from this file:
 #   Claude Code + Copilot CLI: .mcp.json | Antigravity CLI: .agents/mcp_config.json (stdio only) | Codex: .codex/config.toml | VS Code: .vscode/mcp.json
 # Format: simple YAML subset (nested maps, inline lists). Formats verified 2026-12-16 from official docs.
-# A server is ON when the current stage is in `stages` AND (default is true OR its name is in profile `mcp_extra`).
-checked: 2026-12-16
+# A server is ON when the current stage is in `stages` AND (default is true OR its name is in profile `mcp_extra`)
+# AND (it has no `engine` OR `engine` equals profile game.engine). transport `studio` = connected by Roblox Studio (Quick connect).
+checked: 2026-12-17
 servers:
   github:
     stages: [0, 1, 2, 3, 4, 5, 6, 7, 8]
@@ -34,6 +35,7 @@ servers:
     risk: web access
   godot:
     stages: [2, 3, 4, 5]
+    engine: godot
     default: true
     transport: stdio
     command: uvx
@@ -42,6 +44,15 @@ servers:
     cost: free
     risk: can edit scenes and run code in the editor - dry_run first; only core+inspection on by default
     needs: addon game/addons/godot_mcp (installed by `bones.ps1 stage 2`)
+  roblox_studio:
+    stages: [2, 3, 4, 5]
+    engine: roblox
+    default: true
+    transport: studio
+    vendor: Roblox Studio built-in MCP server (since 2026-03-05; Quick connect for Claude Code and Codex CLI)
+    cost: free; generate_mesh / generate_avatar and the Playtest Agent run on Roblox's side
+    risk: edits the open place, runs playtests, calls Open Cloud (open_cloud_invoke) - keep the Safe or Balanced preset; never enable Money and monetization, Player consequences or Secrets for agents; uploaded assets are permanent
+    needs: Studio open on this PC; Assistant -> settings -> MCP -> Quick connect
   blender:
     stages: [3]
     default: false

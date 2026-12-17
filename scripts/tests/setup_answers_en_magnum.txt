@@ -1,13 +1,17 @@
 # Answers for: setup.ps1 -Simulate all -Answers scripts/tests/setup_answers_en_magnum.txt -OutDir <dir>
-# language English, tier Magnum, main app ChatGPT (Codex), install AUTOMATIC
-2
+# language English, tier Magnum, engine Godot, main app ChatGPT (Codex), install AUTOMATIC
 2
 2
 1
-# interview: name, pitch, 2D, genre, platforms, hours, weeks, experience, assets, mode, forbidden words (all default), not private, repo name
+2
+1
+# interview: name, pitch, 2D, genre, loop, fun, return (all empty), platforms, hours, weeks, experience, assets, mode, forbidden words (all default), not private, repo name
 
 
 1
+
+
+
 
 
 

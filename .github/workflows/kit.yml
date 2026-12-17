@@ -1,18 +1,20 @@
 name: kit
 # Windows checks for the kit scripts: parse every PowerShell file in Windows PowerShell 5.1 and PowerShell 7,
-# run the setup (MULAI/START) as a simulation with answer files, and the kit checks on Windows.
+# run the setup (MULAI/START) as a simulation with answer files, the one-file starter, the Roblox module, and the kit checks on Windows.
+# Runs only in the kit repository itself (game repos made from the template skip it: Windows minutes cost more).
 on:
   push:
     branches: [main]
-    paths: ['scripts/**', 'bones/**', '.github/**', 'AGENTS.md', '*.cmd']
+    paths: ['scripts/**', 'bones/**', '.github/**', 'engines/**', 'AGENTS.md', '*.cmd']
   pull_request:
-    paths: ['scripts/**', 'bones/**', '.github/**', 'AGENTS.md', '*.cmd']
+    paths: ['scripts/**', 'bones/**', '.github/**', 'engines/**', 'AGENTS.md', '*.cmd']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
     name: setup simulation + parse (Windows)
+    if: github.repository == 'MRaziqSY/obsidian-bones'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +46,39 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Simulate all -Answers scripts/tests/setup_answers_en_magnum.txt -OutDir $o
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o en-magnum
           if ($LASTEXITCODE) { exit 1 }
+      - name: Setup simulation - Roblox engine + core-loop questions (language given, as the one-file starter does)
+        shell: powershell
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'sim-roblox'
+          powershell -NoProfile -ExecutionPolicy Bypass -File bones/setup/setup.ps1 -Lang id -Simulate all -Answers scripts/tests/setup_answers_roblox.txt -OutDir $o
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o id-roblox
+          if ($LASTEXITCODE) { exit 1 }
+      - name: One-file starter (Downloads, spaces, old kit, same-name game folder)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test_single_file.ps1 -Work (Join-Path $env:RUNNER_TEMP 'single file')
+          if ($LASTEXITCODE) { exit 1 }
+      - name: engine roblox turns a project into a Roblox project + loop gate in stage
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'roblox project'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          git ls-files | ForEach-Object { $t = Join-Path $d $_; New-Item -ItemType Directory -Force -Path (Split-Path -Parent $t) | Out-Null; Copy-Item -LiteralPath $_ -Destination $t }
+          Copy-Item bones/profile.example.yaml (Join-Path $d 'bones/profile.yaml')
+          Push-Location $d
+          ./scripts/bones.ps1 engine roblox
+          foreach ($f in 'default.project.json', 'rokit.toml', 'src/shared/Loop.luau', 'src/server/main.server.luau', 'tests/run.luau', 'scripts/roblox/cloud_test.py', 'scripts/bones.ps1') { if (-not (Test-Path $f)) { throw "missing after engine roblox: $f" } }
+          if (Test-Path 'game/project.godot') { throw 'the Godot sample is still there' }
+          if ((Get-Content -Raw bones/profile.yaml) -notmatch '(?m)^  engine: roblox') { throw 'profile engine not roblox' }
+          ./scripts/bones.ps1 stage 2
+          if ((Get-Content -Raw .mcp.json) -match 'godot') { throw 'Godot MCP still on in a Roblox project' }
+          $blocked = $false; try { ./scripts/bones.ps1 stage 3 } catch { $blocked = $true }
+          if (-not $blocked) { throw 'stage 3 must refuse before Gate: PASSED in docs/LOOP.md' }
+          New-Item -ItemType Directory -Force docs | Out-Null; Set-Content docs/LOOP.md "# Core loop`nGate: PASSED (round 2)"
+          ./scripts/bones.ps1 stage 3
+          if ((Get-Content -Raw bones/profile.yaml) -notmatch '(?m)^stage: 3') { throw 'stage 3 not set after the gate passed' }
+          Pop-Location
+          Write-Host '  [ OK ] engine roblox, Studio MCP instead of Godot MCP, loop gate blocks stage 3 until PASSED'
       - name: Setup simulation - change tier of an existing project (Normal -> Magnum)
         shell: powershell
         run: |
@@ -82,3 +117,8 @@ jobs:
       - name: Kit checks on Windows (PowerShell 7)
         shell: pwsh
         run: ./scripts/bones.ps1 check
+      - name: Kit checks on Windows (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bones.ps1 check
+          if ($LASTEXITCODE) { exit 1 }

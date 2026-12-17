@@ -5,7 +5,11 @@
   go [<issue>] [-First]         continue: pull, then open your main AI with "what now?" (LANJUT.cmd / CONTINUE.cmd)
   init                          check tools, create bones/profile.yaml if missing, sync, print next steps
   doctor                        checklist with a fix for every problem
-  stage <n>                     switch stage 0-8 and regenerate MCP configs
+  stage <n>                     switch stage 0-8 and regenerate MCP configs (3+ needs 'Gate: PASSED' in docs/LOOP.md: loop first)
+  engine roblox                 turn this project into a Roblox project (engines/roblox/template; MULAI does it when you pick Roblox)
+  luau                          Roblox: format check, lint, type check, rojo build, Lune tests (same as CI, on this PC)
+  labels                        create the labels system, loop-experiment, later, siap-dikode, low-risk (safe to repeat)
+  protect                       require green CI before merging to main (branch rule; private repos need GitHub Pro / Student Pack)
   sync                          copy skills to .agents/skills + .claude/skills, regenerate MCP configs
   task <issue> [--model <cli>]  worktree + branch for one Issue, start the CLI as executor (default: team.main)
   review <pr> [--model <cli>]   waits for CI, then read-only review by another vendor -> logs/review-<pr>.md (-Interactive, -NoWait)
@@ -19,7 +23,7 @@
   bench                         run the benchmark scene and compare with bones/budgets.yaml
   soak [-Minutes 10]            long run, memory trend
   disclosure                    AI-use disclosure text from assets/LEDGER.csv
-  play | editor                 run the game / open the Godot editor (window)
+  play | editor                 run the game / open the editor (Godot window; Roblox: builds the place and opens Studio)
   mode <auto|manual>            switch how the AI works with you (any time, as often as you like)
   ui <app|terminal>             where LANJUT.cmd opens your AI: its desktop app (default) or a terminal window
   CLIs: claude | codex | agy | copilot (bones/vendors.json).  -NewWindow starts the CLI in a new window (use it from inside an AI session);
@@ -70,6 +74,11 @@ function Get-CliExe([string]$Cli) {
 }
 
 function Get-RepoName { return (Split-Path -Leaf $script:Root) }
+function Get-Engine {
+    if (Test-Path (Join-Path $script:Root 'bones/profile.yaml')) { $e = [string](Get-Profile).game.engine; if ($e) { return $e } }
+    if (Test-Path (Join-Path $script:Root 'default.project.json')) { return 'roblox' }
+    return 'godot'
+}
 
 function Start-Cli([string]$Cli, [string]$Dir, [string]$Prompt) {
     if (-not $CLIs.Contains($Cli)) { throw "Unknown --model '$Cli'. Use: claude, codex, agy, copilot" }
@@ -121,9 +130,19 @@ function Invoke-Doctor {
         $v = Get-ToolVersion $tools[$k][0]
         if ($v) { Write-Ok "$k  $v" } else { Write-Bad "$k missing -> $($tools[$k][1])"; $fail++ }
     }
-    $g = Find-Godot
-    if ($g) { $gv = (& $g --version 2>$null | Out-String).Trim(); if ($gv -match '^4\.8') { Write-Ok "godot $gv" } else { Write-Warn2 "godot $gv (template is tested on 4.8)" } }
-    else { Write-Bad 'godot missing -> run MULAI.cmd / bones/setup/setup.ps1, or set $env:GODOT to the Godot console exe'; $fail++ }
+    $engine = Get-Engine
+    if ($engine -eq 'roblox') {
+        $rk = Get-Command rokit -ErrorAction SilentlyContinue
+        if (-not $rk) { $rkp = Join-Path $env:USERPROFILE '.rokit/bin/rokit.exe'; if (Test-Path $rkp) { $rk = $rkp } }
+        if ($rk) { Write-Ok 'rokit (Roblox tools are pinned in rokit.toml; first time: rokit install)' } else { Write-Bad 'rokit missing -> MULAI.cmd, option 3 (or: irm https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | iex)'; $fail++ }
+        foreach ($t in @('rojo', 'stylua', 'selene', 'lune')) { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Write-Warn2 "$t not found -> run: rokit install (in this folder)" } }
+        $studio = $null; try { $studio = Get-StartApps -ErrorAction Stop | Where-Object { $_.Name -like 'Roblox Studio*' } | Select-Object -First 1 } catch { }
+        if ($studio) { Write-Ok 'Roblox Studio installed (MCP: Assistant -> MCP -> Quick connect)' } else { Write-Warn2 'Roblox Studio not found -> https://create.roblox.com/landing (needed from stage 2: gray-box, playtest)' }
+    } else {
+        $g = Find-Godot
+        if ($g) { $gv = (& $g --version 2>$null | Out-String).Trim(); if ($gv -match '^4\.8') { Write-Ok "godot $gv" } else { Write-Warn2 "godot $gv (template is tested on 4.8)" } }
+        else { Write-Bad 'godot missing -> run MULAI.cmd / bones/setup/setup.ps1, or set $env:GODOT to the Godot console exe'; $fail++ }
+    }
     if (Get-Command gh -ErrorAction SilentlyContinue) {
         gh auth status *> $null
         if ($LASTEXITCODE -eq 0) { Write-Ok 'gh logged in' } else { Write-Bad 'gh not logged in -> gh auth login'; $fail++ }
@@ -166,6 +185,7 @@ function Invoke-Doctor {
         $gdd = Join-Path $script:Root 'docs/GDD.md'
         if ($prof -and $commits -gt 15 -and (Test-Path $gdd) -and (Get-Item $gdd).Length -lt 600) { Write-Warn2 'docs/GDD.md is still the empty template -> ask the AI (skill advisor) to fill it from the game as it is now' }
     }
+    [void](Test-LoopGate)
     if (-not (Test-AgentsFile)) { $fail++ }
     if (-not (Test-SkillsInSync)) { $fail++ }
     if ($fail -eq 0) { Write-Host 'DOCTOR: GREEN' -ForegroundColor Green } else { Write-Host "DOCTOR: $fail problem(s)" -ForegroundColor Red }
@@ -195,10 +215,21 @@ function Invoke-Stage {
     $p = Join-Path $script:Root 'bones/profile.yaml'
     if (-not (Test-Path $p)) { Copy-Item (Join-Path $script:Root 'bones/profile.example.yaml') $p }
     $t = Read-Utf8File $p
+    $cur = 0; if ($t -match '(?m)^stage:\s*(\d+)') { $cur = [int]$Matches[1] }
+    if ($cur -lt 3 -and $Opt.Number -ge 3) {
+        # Loop first: systems (stage 3+) only after the Loop gate is recorded as passed
+        $loop = Join-Path $script:Root 'docs/LOOP.md'
+        $passed = (Test-Path $loop) -and ((Read-Utf8File $loop) -match '(?im)^\W*Gate:\s*PASSED')
+        if (-not $passed -and -not $Opt.Yes) { throw "Loop gate not passed: docs/LOOP.md has no 'Gate: PASSED' line (skill loop-lab, bones/STAGES.md stage 2). The owner may override with: bones.ps1 stage $($Opt.Number) -Yes" }
+        if (-not $passed) { Write-Warn2 'Loop gate skipped by the owner (-Yes). Note it in docs/LOOP.md.' }
+    }
     $t = [regex]::Replace($t, '(?m)^stage:\s*\d+', "stage: $($Opt.Number)")
     Write-Utf8File $p $t
     Write-Ok "stage set to $($Opt.Number) in bones/profile.yaml"
-    if ($Opt.Number -ge 2 -and $Opt.Number -le 5) { Install-GodotMcpAddon }
+    if ($Opt.Number -ge 2 -and $Opt.Number -le 5) {
+        if ((Get-Engine) -eq 'roblox') { Write-Info 'Roblox Studio MCP: open Studio -> Assistant -> settings -> MCP -> Quick connect (Claude Code, Codex). Keep Open Cloud access on Safe or Balanced.' }
+        else { Install-GodotMcpAddon }
+    }
     Invoke-Sync
     $stages = Read-Utf8File (Join-Path $script:Root 'bones/STAGES.md')
     $row = ($stages -split "`n" | Where-Object { $_ -match "^\|\s*$($Opt.Number) " }) | Select-Object -First 1
@@ -565,6 +596,7 @@ function Invoke-Update {
         Write-Utf8File $bodyFile "Updates the obsidian-bones kit from $cur to $tag (scripts, setup, skills, rules, workflows).`nNot touched: game/, docs/, assets/, your profile and budgets.`nRelease notes: https://github.com/$repo/releases/tag/$tag`n`n## Owner`nAsk your AI to explain this PR, then click Merge. If your profile uses a tool that no longer works, run MULAI.cmd -> 2 after merging."
         gh pr create --title "Update kit to $tag" --body-file $bodyFile --head $branch | Out-Host
     } finally { Pop-Location }
+    Invoke-Labels
     Write-Ok "kit update is a pull request now. Merge it to finish; nothing in game/ or docs/ changed."
 }
 
@@ -640,6 +672,103 @@ function Invoke-Disclosure {
     "AI disclosure: $($ai.Count) of $($rows.Count) shipped assets were made with AI tools ($tools), in these asset classes: $kinds. All were reviewed and edited by the developer. Code was written with AI coding assistants under human review."
 }
 
+# ---- Roblox module (engines/roblox) ----
+function Invoke-Engine {
+    $e = [string]($restArr | Where-Object { $_ -match '^(roblox|godot)$' } | Select-Object -First 1)
+    if ($e -ne 'roblox') { throw 'Usage: bones.ps1 engine roblox   (Godot is the default; to go back to Godot start a new project with MULAI)' }
+    $R = $script:Root
+    $tpl = Join-Path $R 'engines/roblox/template'
+    if (-not (Test-Path $tpl)) { throw 'engines/roblox/template is missing (update the kit: bones.ps1 update)' }
+    Get-ChildItem -Force $tpl | ForEach-Object { Copy-Item -Recurse -Force $_.FullName $R }
+    $godot = Join-Path $R 'game'
+    if (Test-Path (Join-Path $godot 'project.godot')) { Remove-Item -Recurse -Force $godot; Write-Ok 'removed the Godot sample (game/)' }
+    $p = Join-Path $R 'bones/profile.yaml'
+    if (Test-Path $p) {
+        $t = Read-Utf8File $p
+        $t = [regex]::Replace($t, '(?m)^  engine:.*$', '  engine: roblox')
+        $t = [regex]::Replace($t, '(?m)^  platforms:.*$', '  platforms: [roblox]')
+        Write-Utf8File $p $t
+    }
+    Write-Ok 'Roblox project: rokit.toml, default.project.json (src/server, src/client, src/shared), tests/, roblox CI'
+    $rk = Get-Command rokit -ErrorAction SilentlyContinue
+    if ($rk) { Push-Location $R; try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; rokit install --no-trust-check 2>&1 | Out-Host; $ErrorActionPreference = $prev } finally { Pop-Location } }
+    else { Write-Warn2 'rokit not installed yet: MULAI installs it; then run rokit install here' }
+    Invoke-Sync
+}
+
+function Invoke-Luau {
+    $R = $script:Root
+    if (-not (Test-Path (Join-Path $R 'default.project.json'))) { throw 'not a Roblox project (no default.project.json). See engines/roblox/README.md' }
+    $ok = $true
+    Push-Location $R
+    try {
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $steps = @(
+            @('format (StyLua)', 'stylua', @('--check', 'src', 'tests')),
+            @('lint (selene)', 'selene', @('src', 'tests')),
+            @('build (Rojo)', 'rojo', @('build', 'default.project.json', '--output', 'build/game.rbxl')),
+            @('logic tests (Lune)', 'lune', @('run', 'tests/run'))
+        )
+        foreach ($s in $steps) {
+            if (-not (Get-Command $s[1] -ErrorAction SilentlyContinue)) { Write-Bad "$($s[0]): $($s[1]) missing -> rokit install"; $ok = $false; continue }
+            New-Item -ItemType Directory -Force -Path (Join-Path $R 'build') | Out-Null
+            $a = $s[2]; $out = (& $s[1] @a 2>&1 | Out-String)
+            if ($LASTEXITCODE -eq 0) { Write-Ok $s[0] } else { Write-Bad $s[0]; Write-Host $out; $ok = $false }
+        }
+        $ErrorActionPreference = $prev
+    } finally { Pop-Location }
+    Write-Info 'Type check (luau-lsp) and Jest-Roblox in Roblox run in CI (roblox.yml).'
+    return $ok
+}
+
+function Open-RobloxPlace([bool]$Serve) {
+    $R = $script:Root
+    if (-not (Get-Command rojo -ErrorAction SilentlyContinue)) { throw 'rojo missing -> rokit install (see doctor)' }
+    New-Item -ItemType Directory -Force -Path (Join-Path $R 'build') | Out-Null
+    $place = Join-Path $R 'build/game.rbxl'
+    Push-Location $R; try { rojo build default.project.json --output $place | Out-Host } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $place)) { Write-Bad 'rojo build failed (see above)'; return $false }
+    if ($Serve) {
+        Start-Process powershell -ArgumentList ('-NoProfile -NoExit -Command "Set-Location ' + (Format-Arg $R) + '; rojo serve default.project.json"') | Out-Null
+        Write-Ok 'rojo serve runs in a new window: in Studio click Rojo -> Connect to sync code live.'
+    }
+    Start-Process $place
+    Write-Ok "Roblox Studio opens build/game.rbxl. Press F5 (Play) to try it; ask the owner to look."
+    return $true
+}
+
+# Labels used by the templates and the GitHub flow (skill github-flow). Safe to run again.
+function Invoke-Labels {
+    $labels = [ordered]@{
+        'system' = @('B60205', 'Saving, progression, shop, economy, long story, UI polish: only after the Loop gate')
+        'loop-experiment' = @('0E8A16', 'One gray-box variant of the core loop')
+        'later' = @('C5DEF5', 'Parked idea')
+        'siap-dikode' = @('5319E7', 'Ready to code: the Claude GitHub Action / cloud task starts this Issue')
+        'low-risk' = @('FBCA04', 'Docs, tests, typos: auto-merge allowed when CI is green')
+    }
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $n = 0
+    foreach ($k in $labels.Keys) { gh label create $k --color $labels[$k][0] --description $labels[$k][1] --force *> $null; if ($LASTEXITCODE -eq 0) { $n++ } }
+    $ErrorActionPreference = $prev
+    if ($n -gt 0) { Write-Ok "labels ready: $n ($(@($labels.Keys) -join ', '))" } else { Write-Warn2 'labels not created (gh not signed in, or not a GitHub repo)' }
+}
+
+function Invoke-Protect {
+    $repo = (gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null | Out-String).Trim()
+    if (-not $repo) { throw 'not a GitHub repository here (gh repo view failed)' }
+    $ctx = @('kit checks (AGENTS size, LESSONS, skills, ledger, encoding, privacy)')
+    if ((Get-Engine) -eq 'roblox') { $ctx += 'Roblox: format, lint, types, build, Lune tests' } else { $ctx += 'Godot import + GdUnit4 tests' }
+    $body = [ordered]@{ required_status_checks = [ordered]@{ strict = $false; contexts = $ctx }; enforce_admins = $false; required_pull_request_reviews = $null; restrictions = $null; allow_force_pushes = $false; allow_deletions = $false }
+    $f = Join-Path ([IO.Path]::GetTempPath()) 'bones_protect.json'
+    Write-Utf8File $f (ConvertTo-PrettyJson $body)
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $o = (gh api -X PUT "repos/$repo/branches/main/protection" --input $f 2>&1 | Out-String)
+    $code = $LASTEXITCODE; $ErrorActionPreference = $prev
+    if ($code -eq 0) { Write-Ok "main is protected: merging needs green CI ($($ctx -join '; ')). Auto-merge is now possible for low-risk PRs." ; return }
+    Write-Warn2 'GitHub refused the branch rule. Private repositories need GitHub Pro: free for students via the GitHub Student Developer Pack (education.github.com/pack). Public repositories work on GitHub Free.'
+    Write-Info ($o.Trim() -split "`n" | Select-Object -First 2)
+}
+
 switch ($Command.ToLower()) {
     'go'         { Invoke-Go }
     'tier'       { Invoke-Tier }
@@ -671,6 +800,10 @@ switch ($Command.ToLower()) {
     'bench'      { if (-not (Invoke-Bench)) { exit 1 } }
     'soak'       { if (-not (Invoke-Soak)) { exit 1 } }
     'disclosure' { Invoke-Disclosure }
+    'engine'     { Invoke-Engine }
+    'luau'       { if (-not (Invoke-Luau)) { exit 1 } }
+    'protect'    { Invoke-Protect }
+    'labels'     { Invoke-Labels }
     'ui'         {
         $m = [string]($restArr | Where-Object { $_ -match '^(app|terminal|aplikasi)$' } | Select-Object -First 1)
         if (-not $m) { throw 'Usage: bones.ps1 ui <app|terminal>' }
@@ -693,7 +826,7 @@ switch ($Command.ToLower()) {
         Write-Utf8File $p $t
         Write-Ok "work_mode: $m  (switch again any time: bones.ps1 mode auto|manual)"
     }
-    'play'       { if (-not (Start-GodotWindow @('--path', (Join-Path $script:Root 'game')) 'game')) { exit 1 } }
-    'editor'     { if (-not (Start-GodotWindow @('-e', '--path', (Join-Path $script:Root 'game')) 'Godot editor')) { exit 1 } }
-    default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 24 | Select-Object -Skip 1 | Out-String) }
+    'play'       { if ((Get-Engine) -eq 'roblox') { if (-not (Open-RobloxPlace $false)) { exit 1 } } elseif (-not (Start-GodotWindow @('--path', (Join-Path $script:Root 'game')) 'game')) { exit 1 } }
+    'editor'     { if ((Get-Engine) -eq 'roblox') { if (-not (Open-RobloxPlace $true)) { exit 1 } } elseif (-not (Start-GodotWindow @('-e', '--path', (Join-Path $script:Root 'game')) 'Godot editor')) { exit 1 } }
+    default      { Get-Help $MyInvocation.MyCommand.Path; Write-Host (Get-Content $MyInvocation.MyCommand.Path -TotalCount 28 | Select-Object -Skip 1 | Out-String) }
 }

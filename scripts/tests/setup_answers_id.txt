@@ -1,14 +1,18 @@
 # Answers for: setup.ps1 -Simulate all -Answers scripts/tests/setup_answers_id.txt -OutDir <dir>   (one line per prompt)
-# language, tier Normal, subscription Claude, install AUTOMATIC
+# language, tier Normal, engine Godot, subscription Claude, install AUTOMATIC
 1
 1
 1
 1
-# interview: name, pitch, 3D, genre (default action-3d), platforms, hours, weeks, experience, assets, mode, forbidden words, private, repo name (default)
+1
+# interview: name, pitch, 3D, genre (default action-3d), loop, fun, return, platforms, hours, weeks, experience, assets, mode, forbidden words, private, repo name (default)
 Penguji
 Kamu adalah robot kecil yang harus mengumpulkan baterai sebelum gelap.
 2
 
+Mengambil baterai lalu kabur dari bayangan
+Lompatan terakhir sebelum gelap menegangkan
+Ada baterai emas baru tiap hari
 2
 6
 3

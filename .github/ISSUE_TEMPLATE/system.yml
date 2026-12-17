@@ -1,0 +1,28 @@
+name: System
+description: Saving, progression, shop, economy, inventory, quests, long story, menus or UI polish. Starts only after the Loop gate (bones/STAGES.md).
+title: "[system] "
+labels: [system]
+body:
+  - type: markdown
+    attributes:
+      value: "**Loop first.** Before `Gate: PASSED` in `docs/LOOP.md` this Issue is parked (`bones.ps1 check` warns). Add the label `later` to keep the idea."
+  - type: input
+    id: pillar
+    attributes:
+      label: Pillar (from docs/GAME_SOUL.md) and the loop layer it serves
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size (docs/SCOPE.md)
+      options: [S, M, L]
+    validations:
+      required: true

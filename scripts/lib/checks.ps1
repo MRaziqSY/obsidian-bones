@@ -70,15 +70,15 @@ function Test-Ledger {
     $ledger = Join-Path $R 'assets/LEDGER.csv'
     $rows = @(Import-Csv $ledger)
     $known = @{}; foreach ($r in $rows) { $known[($r.path -replace '\\', '/')] = $true }
-    $assetDir = Join-Path $R 'game/assets'
     $missing = @()
-    if (Test-Path $assetDir) {
-        foreach ($f in Get-ChildItem -Recurse -File $assetDir | Where-Object { $_.Extension -notin @('.import', '.uid', '.md') }) {
+    foreach ($assetDir in @((Join-Path $R 'game/assets'), (Join-Path $R 'assets'))) {   # Godot assets, and source files of Roblox assets
+        if (-not (Test-Path $assetDir)) { continue }
+        foreach ($f in Get-ChildItem -Recurse -File $assetDir | Where-Object { $_.Extension -notin @('.import', '.uid', '.md') -and $_.Name -ne 'LEDGER.csv' }) {
             $rel = $f.FullName.Substring($R.Length + 1) -replace '\\', '/'
             if (-not $known.ContainsKey($rel)) { $missing += $rel }
         }
     }
-    if ($missing.Count -eq 0) { Write-Ok "asset ledger covers every file in game/assets ($($rows.Count) rows)"; return $true }
+    if ($missing.Count -eq 0) { Write-Ok "asset ledger covers every file in game/assets and assets/ ($($rows.Count) rows)"; return $true }
     foreach ($m in $missing) { Write-Bad "asset without ledger row: $m (R3)" }
     return $false
 }
@@ -144,6 +144,8 @@ function Test-Vendors {
             if ($v.deprecated.$k) { Write-Bad "vendors.json: subscription '$($p.Name)' uses deprecated tool '$k'"; $ok = $false }
         }
     }
+    foreach ($e in $v.engines.PSObject.Properties) { foreach ($k in @($e.Value.tools)) { if ($tools -notcontains $k) { Write-Bad "vendors.json: engine '$($e.Name)' uses unknown tool '$k'"; $ok = $false } } }
+    if (-not $v.engines.godot) { Write-Bad "vendors.json: engine 'godot' (the default) is missing"; $ok = $false }
     foreach ($m in @($v.tiers.magnum.models)) { if ($tools -notcontains $m) { Write-Bad "vendors.json: magnum model '$m' unknown"; $ok = $false } }
     foreach ($p in $v.tools.PSObject.Properties) {
         $t = $p.Value
@@ -173,10 +175,26 @@ function Test-KitFiles {
     return $ok
 }
 
+# Loop first (bones/STAGES.md): before the Loop gate (stage < 3) no open Issue may carry the label `system`.
+# A warning, never a failure: the owner decides. Needs gh (signed in, or GH_TOKEN in CI); silently skipped otherwise.
+function Test-LoopGate {
+    $R = $script:Root
+    if (-not (Test-Path (Join-Path $R 'bones/profile.yaml'))) { return $true }   # the kit itself has no profile
+    $p = Get-Profile
+    $stage = 0; if ($p.stage) { $stage = [int]$p.stage }
+    if ($stage -ge 3) { Write-Ok "Loop gate passed (stage $stage): systems allowed"; return $true }
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return $true }
+    Push-Location $R
+    try { $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; $n = (gh issue list --label system --state open --json number --jq 'length' 2>$null | Out-String).Trim(); $ErrorActionPreference = $prev } finally { Pop-Location }
+    if ($n -match '^\d+$' -and [int]$n -gt 0) { Write-Warn2 "$n open Issue(s) labeled 'system' before the Loop gate (stage $stage < 3). Loop first: park them until docs/LOOP.md says 'Gate: PASSED' (skill loop-lab)" }
+    elseif ($n -match '^\d+$') { Write-Ok "Loop first: no 'system' Issues before the Loop gate (stage $stage)" }
+    return $true
+}
+
 function Invoke-AllChecks {
     Write-Host "obsidian-bones check" -ForegroundColor Cyan
     $results = @(
-        (Test-AgentsFile), (Test-LessonsCounters), (Test-SkillsInSync), (Test-Ledger), (Test-Encoding), (Test-Privacy), (Test-Vendors), (Test-KitFiles)
+        (Test-AgentsFile), (Test-LessonsCounters), (Test-SkillsInSync), (Test-Ledger), (Test-Encoding), (Test-Privacy), (Test-Vendors), (Test-KitFiles), (Test-LoopGate)
     )
     $budget = Get-BonesYaml 'bones/budgets.yaml'
     if ($budget -and $budget.frame_ms_avg) { Write-Ok "budgets.yaml readable ($($budget.Keys.Count) budgets)" } else { Write-Bad 'budgets.yaml unreadable'; $results += $false }

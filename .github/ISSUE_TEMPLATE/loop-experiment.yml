@@ -1,0 +1,37 @@
+name: Loop experiment
+description: One gray-box variant of the core loop (stages 1-2, skill loop-lab). Gray boxes only, no systems.
+title: "[loop] "
+labels: [loop-experiment]
+body:
+  - type: input
+    id: variant
+    attributes:
+      label: Variant (docs/LOOP.md section 3)
+      placeholder: "A - catch fish by timing a rhythm"
+    validations:
+      required: true
+  - type: textarea
+    id: layer
+    attributes:
+      label: What this variant tests (30 seconds / session / meta / social)
+    validations:
+      required: true
+  - type: textarea
+    id: measure
+    attributes:
+      label: Success measure (a number testers or the funnel can prove)
+      value: "- [ ] first loop done in < 60 s\n- [ ] play again >= 60% of testers\n- [ ] every tester names one exciting moment"
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      value: "- [ ] gray-box playable (plain shapes, placeholder sounds)\n- [ ] funnel events spawn / first_action / first_reward / loop_1_done / loop_2_done logged\n- [ ] one test round written in docs/LOOP.md section 4"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Out of scope (systems wait for the Loop gate)
+      value: "No saving, progression, shop, economy, long story or UI polish."

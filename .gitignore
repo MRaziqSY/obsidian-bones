@@ -25,3 +25,11 @@ Thumbs.db
 # prompts written by bones.ps1 for the AI (task / review)
 .bones-prompt.txt
 .bones-review.md
+# Roblox (engines/roblox): build output, generated sourcemap/types, packages from wally
+build/
+DevPackages/
+Packages/
+sourcemap.json
+globalTypes.d.luau
+/roblox.yml
+engines/roblox/template/roblox.yml

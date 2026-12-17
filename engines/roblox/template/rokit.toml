@@ -1,0 +1,9 @@
+# Roblox tools pinned for this project (Claude, Codex and CI use the same versions). Install: rokit install
+# Versions checked 2026-12-17 on each project's GitHub releases. Update: rokit update (then commit this file).
+[tools]
+rojo = "rojo-rbx/rojo@7.8.0"
+stylua = "JohnnyMorganz/StyLua@2.7.0"
+selene = "Kampfkarren/selene@0.33.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.71.0"
+lune = "lune-org/lune@0.11.2"
+wally = "UpliftGames/wally@0.3.2"

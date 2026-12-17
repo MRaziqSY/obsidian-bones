@@ -1,9 +1,9 @@
 # obsidian-bones MULAI / START for Windows 10/11 (Windows PowerShell 5.1 or PowerShell 7). ASCII only.
-# New project:  1) language + tier  2) download checklist (automatic or manual, switch any time)  3) GitHub + AI sign-in, each AI must answer "OK"
-#               4) short interview (no AI quota, resumable)  5) your own repo in %USERPROFILE%\Games, profile, Issue #1, Desktop shortcut, AI guide opens
+# New project:  1) language + tier + engine (Godot / Roblox)  2) download checklist (automatic or manual, switch any time)  3) GitHub + AI sign-in, each AI must answer "OK"
+#               4) short interview incl. the core loop (no AI quota, resumable)  5) your own repo in %USERPROFILE%\Games, profile, Issue #1, Desktop shortcut, AI guide opens
 # Existing project (run MULAI inside your game repo): continue / change tier or subscription / check tools / update the kit.
 # Tests:  setup.ps1 -Simulate all -Answers scripts\tests\setup_answers_id.txt -OutDir <folder>   (installs nothing, signs in nowhere)
-param([string]$Simulate = '', [string]$Answers = '', [string]$OutDir = '', [switch]$Change)
+param([string]$Simulate = '', [string]$Answers = '', [string]$OutDir = '', [switch]$Change, [string]$Lang = '')
 $ErrorActionPreference = 'Continue'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Here '..\..\scripts\lib\common.ps1')
@@ -40,10 +40,12 @@ function Stop-Setup([int]$code) { try { Stop-Transcript | Out-Null } catch { }; 
 $TX = @{
  id = @{
   title = 'obsidian-bones - MULAI'; steps = 'Langkahnya: 1 pilih tier  2 pasang alat  3 login  4 wawancara singkat  5 proyek dibuat dan AI pemandu terbuka. Sekitar 20-60 menit (tergantung internet).'
-  s1 = 'LANGKAH 1/5 - Tier biaya'; s2 = 'LANGKAH 2/5 - Daftar periksa unduhan'; s3 = 'LANGKAH 3/5 - Login (GitHub dan AI)'; s4 = 'LANGKAH 4/5 - Wawancara singkat (tanpa memakai kuota AI)'; s5 = 'LANGKAH 5/5 - Membuat proyek gim Anda'
+  s1 = 'LANGKAH 1/5 - Tier biaya dan engine'; s2 = 'LANGKAH 2/5 - Daftar periksa unduhan'; s3 = 'LANGKAH 3/5 - Login (GitHub dan AI)'; s4 = 'LANGKAH 4/5 - Wawancara singkat (tanpa memakai kuota AI)'; s5 = 'LANGKAH 5/5 - Membuat proyek gim Anda'
   tierq = 'Tier?  1 = Normal (satu langganan AI, sekitar $20/bulan) - disarankan   2 = Magnum (Claude Max + ChatGPT Pro, sekitar $220+/bulan)'
   tiernote = 'Kenapa tidak ada tier gratis: kuota AI gratis sekarang terlalu kecil untuk membuat gim (bisa habis di tengah wawancara).'
   magq = 'Aplikasi utama (tempat Anda mengobrol dengan AI)?  1 = Claude Desktop   2 = ChatGPT (Codex)  - bisa ditukar kapan saja lewat MULAI -> 2'
+  engq = 'Engine (alat pembuat gim)?  1 = Godot 4.8 (gratis, 2D/3D, gim untuk PC dan web)   2 = Roblox (Roblox Studio, 3D, dimainkan di Roblox)'
+  robloxnote = 'Roblox: Anda butuh akun Roblox (gratis). Gim diuji dulu oleh maks. 10 penguji awal (mode Playtest), lalu rilis Public (16+).'
   pick = 'Pilih nomor'; subq = 'Langganan AI apa yang Anda pakai?  1 = Claude Pro/Max (disarankan)  2 = ChatGPT Plus/Pro  3 = Google AI Pro  4 = belum punya'
   nosub = 'Tanpa langganan, AI pemandu tidak bisa bekerja. Halaman langganan Claude Pro dibuka di browser. Anda boleh lanjut memasang alat dulu; login Claude nanti setelah berlangganan.'
   team = 'Tim AI Anda'; main = 'pekerja utama'; rev = 'peninjau (vendor lain, gratis)'
@@ -73,6 +75,9 @@ $TX = @{
   q_pitch = 'Ide gim Anda dalam satu kalimat, misalnya: Kamu adalah penjaga mercusuar yang harus menyalakan pantai sebelum badai. (Belum ada ide? tekan Enter; AI akan membantu.)'
   q_dim = 'Gim 2D atau 3D?  1 = 2D (paling mudah untuk gim pertama)   2 = 3D'
   q_genre = 'Jenis gim? Ketik nomor (boleh dua, mis. 1,3)'
+  q_loop = 'LOOP INTI: apa yang pemain lakukan BERULANG kira-kira tiap 30 detik? (mis. menangkap ikan lalu menjualnya) Belum tahu? Enter.'
+  q_fun = 'Kenapa itu seru? (satu kalimat; belum tahu? Enter)'
+  q_back = 'Kenapa pemain mau KEMBALI besok? (mis. ikan langka baru, kalahkan skor teman; belum tahu? Enter)'
   q_plat = 'Dimainkan di mana?  1 = Windows   2 = Windows + Web (teman bisa mencoba di browser)   3 = Windows + Linux + Web'
   q_hours = 'Berapa jam per minggu Anda bisa mengerjakan gim ini?'
   q_weeks = 'Versi pertama yang bisa dimainkan ditargetkan berapa minggu lagi?'
@@ -82,10 +87,13 @@ $TX = @{
   q_forbid = 'Kata yang TIDAK BOLEH muncul di publik (nama asli, nomor induk, sekolah, alamat), pisahkan dengan koma. Disimpan privat. Boleh kosong'
   q_priv = 'Repo gim dibuat privat? (disarankan sampai demo publik pertama) (y/n)'
   q_repo = 'Nama proyek/folder gim (huruf kecil, angka, tanda hubung)'
+  loopfirst = 'Urutan kerja: LOOP DULU. AI membuat 2-3 prototipe abu-abu dari loop ini, Anda dan penguji mencobanya, baru setelah loop terbukti seru dibuat sistem (simpan, toko, progres, cerita panjang).'
+  projects = 'Proyek gim yang sudah ada di komputer ini:'
+  projq = 'Pilih:  angka = lanjutkan proyek itu (buka AI pemandu)   u + angka (mis. u1) = update kit proyek itu   b = buat proyek BARU'
   expect = 'Target realistis gim pertama: 1 mekanik inti, 1 level atau arena, bisa menang dan kalah, menu sederhana. Dengan {0} jam/minggu, versi pertama yang bisa dimainkan sekitar {1} minggu lagi. Setelah itu baru diperbesar.'
   taken = 'Nama itu sudah dipakai di GitHub atau di folder Games. Pilih nama lain.'
   creating = 'Membuat repo GitHub milik Anda dari template ...'; repoFail = 'Repo gagal dibuat. Baca logs\setup_log.txt, lalu jalankan MULAI.cmd lagi (jawaban wawancara tersimpan).'
-  shortcut = 'Shortcut Desktop dibuat'; zipnote = 'Folder unduhan ini sudah tidak diperlukan dan boleh dihapus. Proyek Anda ada di:'
+  shortcut = 'Shortcut Desktop dibuat'; zipnote = 'Folder kit ini boleh dibiarkan (dipakai lagi oleh berkas mulai berikutnya). Proyek Anda ada di:'
   done1 = 'SELESAI. Proyek gim Anda:'; done2 = 'Besok dan seterusnya: klik dua kali shortcut "{0}" di Desktop (atau LANJUT.cmd di folder proyek). AI langsung memandu dari posisi terakhir.'
   startq = 'Buka AI pemandu sekarang? (y/n)'; started = 'AI pemandu terbuka di jendela baru. Cukup ikuti dan jawab pertanyaannya.'
   menu = 'Proyek ini sudah disiapkan. Pilih:  1 = lanjutkan (buka AI pemandu)  2 = ganti tier / langganan  3 = periksa dan pasang alat yang kurang  4 = update kit ke versi terbaru  5 = keluar'
@@ -96,10 +104,12 @@ $TX = @{
  }
  en = @{
   title = 'obsidian-bones - START'; steps = 'Steps: 1 pick a tier  2 install tools  3 sign in  4 short interview  5 your project is created and the AI guide opens. About 20-60 minutes (depends on your internet).'
-  s1 = 'STEP 1/5 - Budget tier'; s2 = 'STEP 2/5 - Download checklist'; s3 = 'STEP 3/5 - Sign in (GitHub and AI)'; s4 = 'STEP 4/5 - Short interview (uses no AI quota)'; s5 = 'STEP 5/5 - Creating your game project'
+  s1 = 'STEP 1/5 - Budget tier and engine'; s2 = 'STEP 2/5 - Download checklist'; s3 = 'STEP 3/5 - Sign in (GitHub and AI)'; s4 = 'STEP 4/5 - Short interview (uses no AI quota)'; s5 = 'STEP 5/5 - Creating your game project'
   tierq = 'Tier?  1 = Normal (one AI subscription, about $20/month) - recommended   2 = Magnum (Claude Max + ChatGPT Pro, about $220+/month)'
   tiernote = 'Why there is no free tier: free AI quotas are now too small to build a game (they can run out during the interview).'
   magq = 'Main app (where you talk to the AI)?  1 = Claude Desktop   2 = ChatGPT (Codex)  - switch any time with START -> 2'
+  engq = 'Engine (the game-making tool)?  1 = Godot 4.8 (free, 2D/3D, games for PC and web)   2 = Roblox (Roblox Studio, 3D, played on Roblox)'
+  robloxnote = 'Roblox: you need a (free) Roblox account. The game is first tried by up to 10 early testers (Playtest mode), then released Public (16+).'
   pick = 'Choose a number'; subq = 'Which AI subscription do you use?  1 = Claude Pro/Max (recommended)  2 = ChatGPT Plus/Pro  3 = Google AI Pro  4 = none yet'
   nosub = 'Without a subscription the AI guide cannot work. The Claude Pro page opens in your browser. You may install the tools first and sign in to Claude after subscribing.'
   team = 'Your AI team'; main = 'main worker'; rev = 'reviewer (other vendor, free)'
@@ -129,6 +139,9 @@ $TX = @{
   q_pitch = 'Your game idea in one sentence, e.g.: You are a lighthouse keeper who must relight the coast before the storm. (No idea yet? press Enter; the AI will help.)'
   q_dim = '2D or 3D game?  1 = 2D (easiest for a first game)   2 = 3D'
   q_genre = 'Kind of game? Type a number (up to two, e.g. 1,3)'
+  q_loop = 'CORE LOOP: what does the player do AGAIN AND AGAIN, about every 30 seconds? (e.g. catch a fish, then sell it) Not sure yet? Enter.'
+  q_fun = 'Why is that fun? (one sentence; not sure? Enter)'
+  q_back = 'Why would a player COME BACK tomorrow? (e.g. a new rare fish, beat a friend''s score; not sure? Enter)'
   q_plat = 'Where will it run?  1 = Windows   2 = Windows + Web (friends can try it in a browser)   3 = Windows + Linux + Web'
   q_hours = 'How many hours per week can you work on this game?'
   q_weeks = 'In how many weeks should the first playable version be ready?'
@@ -138,10 +151,13 @@ $TX = @{
   q_forbid = 'Words that must NEVER appear in public (real name, ID numbers, school, address), comma-separated. Stored privately. May be empty'
   q_priv = 'Make the game repository private? (recommended until your first public demo) (y/n)'
   q_repo = 'Project/folder name (lowercase letters, digits, dashes)'
+  loopfirst = 'Order of work: LOOP FIRST. The AI builds 2-3 gray-box prototypes of this loop, you and testers try them, and only when the loop is proven fun come systems (saving, shop, progression, long story).'
+  projects = 'Game projects already on this computer:'
+  projq = 'Choose:  a number = continue that project (open the AI guide)   u + number (e.g. u1) = update that project''s kit   n = start a NEW project'
   expect = 'Realistic first game: 1 core mechanic, 1 level or arena, you can win and lose, a simple menu. With {0} h/week the first playable version is about {1} weeks away. Grow it after that.'
   taken = 'That name is already used on GitHub or in your Games folder. Choose another.'
   creating = 'Creating YOUR GitHub repository from the template ...'; repoFail = 'Could not create the repository. Read logs\setup_log.txt, then run START.cmd again (your interview answers are saved).'
-  shortcut = 'Desktop shortcut created'; zipnote = 'This download folder is no longer needed and may be deleted. Your project is in:'
+  shortcut = 'Desktop shortcut created'; zipnote = 'You may keep this kit folder (the start file reuses it next time). Your project is in:'
   done1 = 'DONE. Your game project:'; done2 = 'From tomorrow on: double-click the "{0}" shortcut on your Desktop (or CONTINUE.cmd in the project folder). The AI guides you from where you stopped.'
   startq = 'Open the AI guide now? (y/n)'; started = 'The AI guide opened in a new window. Just follow it and answer its questions.'
   menu = 'This project is already set up. Choose:  1 = continue (open the AI guide)  2 = change tier / subscription  3 = check and install missing tools  4 = update the kit  5 = quit'
@@ -304,12 +320,16 @@ function Invoke-Checklist([string[]]$req, [string[]]$opt) {
 }
 
 # ---------------- tier, subscription, team ----------------
-function Select-Team {
+function Select-Team([string]$engine) {
     Step $T.s1
     Say $T.tiernote 'DarkGray'
     Say $T.tierq
     $tier = 'normal'; if ((Ask $T.pick '1') -eq '2') { $tier = 'magnum' }
-    $team = @{ tier = $tier }
+    if (-not $engine) {
+        Say $T.engq
+        $engine = 'godot'; if ((Ask $T.pick '1') -eq '2') { $engine = 'roblox'; Say $T.robloxnote 'DarkGray' }
+    }
+    $team = @{ tier = $tier; engine = $engine }
     if ($tier -eq 'magnum') {
         $team.sub = 'claude+chatgpt'; $team.models = @('claude', 'codex', 'agy'); $team.config = 'team'
         if ((Ask $T.magq '1') -eq '2') { $team.main = 'codex'; $team.app = 'chatgpt_app'; $team.reviewer = 'claude' }
@@ -325,7 +345,12 @@ function Select-Team {
     Say ''; Say ("{0}: {1} = {2}; {3} = {4}" -f $T.team, $T.main, (Tool $team.main).label, $T.rev, (Tool $team.reviewer).label) 'Green'
     if ($tier -eq 'magnum') { Say ("  + {0}" -f (Tool 'agy').label) 'Green' }
     Say ("  {0}" -f (Tool $team.app).label) 'Green'
+    Say ("  Engine: {0}" -f $V.engines.$engine.label) 'Green'
     return $team
+}
+function Get-EngineTools([string]$engine) {
+    if (-not $engine) { $engine = 'godot' }
+    return @($V.engines.$engine.tools)
 }
 
 # ---------------- sign-in ----------------
@@ -425,7 +450,8 @@ function Invoke-Interview([string]$ghLogin) {
         }
     }
     $genres = Get-Genres
-    $qs = @('name', 'pitch', 'dim', 'genre', 'plat', 'hours', 'weeks', 'exp', 'assets', 'mode', 'forbid', 'priv', 'repo')
+    $qs = @('name', 'pitch', 'dim', 'genre', 'loop', 'fun', 'back', 'plat', 'hours', 'weeks', 'exp', 'assets', 'mode', 'forbid', 'priv', 'repo')
+    if ($script:Engine -eq 'roblox') { $qs = @($qs | Where-Object { $_ -notin @('dim', 'plat') }); $st.answers['dim'] = '3d'; $st.answers['plat'] = 'roblox' }
     for ($i = $st.next; $i -lt $qs.Count; $i++) {
         $q = $qs[$i]; $a = $st.answers
         switch ($q) {
@@ -439,6 +465,9 @@ function Invoke-Interview([string]$ghLogin) {
                 if ($nums.Count -eq 0) { $nums = @([string]$def) }
                 $v = (@($nums | ForEach-Object { $genres[[int]$_ - 1][0] }) -join ',')
             }
+            'loop' { Say ''; Say $T.loopfirst 'DarkGray'; $v = Ask $T.q_loop '' }
+            'fun' { $v = Ask $T.q_fun '' }
+            'back' { $v = Ask $T.q_back '' }
             'plat' { $v = switch (Ask $T.q_plat '2') { '1' { 'windows' } '3' { 'windows,linux,web' } default { 'windows,web' } } }
             'hours' { $v = Ask $T.q_hours '8'; if ($v -notmatch '^\d{1,3}$') { $v = '8' } }
             'weeks' { $v = Ask $T.q_weeks '4'; if ($v -notmatch '^\d{1,2}$') { $v = '4' } }
@@ -481,7 +510,9 @@ function New-ProfileText($a, $team, [string]$lang, $keep) {
     [void]$sb.AppendLine('# Change tier/subscription: MULAI.cmd -> 2, or tell the AI "change tier" (bones.ps1 tier). Work mode: bones.ps1 mode auto|manual.')
     [void]$sb.AppendLine('owner:'); [void]$sb.AppendLine('  display_name: ' + (Q $a.name)); [void]$sb.AppendLine("  language: $lang"); [void]$sb.AppendLine("  experience: $($a.exp)")
     [void]$sb.AppendLine('game:'); [void]$sb.AppendLine('  pitch: ' + (Q $pitch)); [void]$sb.AppendLine("  genre: $($mods[0])"); [void]$sb.AppendLine("  dimension: $($a.dim)")
-    [void]$sb.AppendLine('  genre_modules: [' + ($mods -join ', ') + ']'); [void]$sb.AppendLine('  engine: godot'); [void]$sb.AppendLine('  platforms: [' + ($plats -join ', ') + ']')
+    $eng = 'godot'; if ($team.engine) { $eng = [string]$team.engine }
+    [void]$sb.AppendLine('  genre_modules: [' + ($mods -join ', ') + ']'); [void]$sb.AppendLine("  engine: $eng"); [void]$sb.AppendLine('  platforms: [' + ($plats -join ', ') + ']')
+    [void]$sb.AppendLine('  loop:'); [void]$sb.AppendLine('    core: ' + (Q $a.loop)); [void]$sb.AppendLine('    fun: ' + (Q $a.fun)); [void]$sb.AppendLine('    return: ' + (Q $a.back))
     [void]$sb.AppendLine("tier: $($team.tier)"); [void]$sb.AppendLine("subscription: $($team.sub)")
     [void]$sb.AppendLine("stage: $stage"); [void]$sb.AppendLine('interview_done: true'); [void]$sb.AppendLine("work_mode: $($a.mode)"); [void]$sb.AppendLine("ui: $ui"); [void]$sb.AppendLine("kit_version: $KitVersion")
     [void]$sb.AppendLine('team:'); [void]$sb.AppendLine("  size: $(@($team.models).Count)"); [void]$sb.AppendLine("  config: $($team.config)")
@@ -508,7 +539,8 @@ function New-LocalProfileText($a) {
 function Read-AnswersFromProfile($p) {
     return @{ name = [string]$p.owner.display_name; pitch = [string]$p.game.pitch; dim = [string]$p.game.dimension; genre = (@($p.game.genre_modules) -join ',')
         plat = (@($p.game.platforms) -join ','); hours = [string]$p.schedule.hours_per_week; weeks = '4'; exp = [string]$p.owner.experience
-        assets = (@($p.assets.sources) -join ','); mode = [string]$p.work_mode; priv = [string]$p.repo.visibility; repo = [string]$p.repo.name; forbid = '' }
+        assets = (@($p.assets.sources) -join ','); mode = [string]$p.work_mode; priv = [string]$p.repo.visibility; repo = [string]$p.repo.name; forbid = ''
+        loop = [string]$p.game.loop.core; fun = [string]$p.game.loop.fun; back = [string]$p.game.loop.return }
 }
 
 function New-DesktopShortcut([string]$work, [string]$name) {
@@ -537,7 +569,7 @@ function Test-IsKitRepo([string]$dir) {
 }
 
 # ======================= main =======================
-$Lang = 'id'; if ((Ask 'Bahasa / Language? 1 = Bahasa Indonesia  2 = English' '1') -eq '2') { $Lang = 'en' }
+if (@('id', 'en') -notcontains $Lang) { $Lang = 'id'; if ((Ask 'Bahasa / Language? 1 = Bahasa Indonesia  2 = English' '1') -eq '2') { $Lang = 'en' } }
 $T = $TX[$Lang]
 Say ''; Say $T.title 'Green'
 if ($DryRun) { Say ("{0} {1}" -f $T.sim, ($SimMissing -join ', ')) 'Magenta' }
@@ -558,15 +590,16 @@ if (($isProject -and -not $DryRun) -or $Change) {   # a simulation of a NEW proj
             $models = @($team.models | Where-Object { $V.tools.$_ })
             if ($team.app -and $V.tools.($team.app)) { $models = @($team.app) + $models }
             Step $T.s2
-            if (-not (Invoke-Checklist (@($V.base) + $models) @($V.optional))) { Pause-End; Stop-Setup 1 }
+            if (-not (Invoke-Checklist (@($V.base) + (Get-EngineTools ([string]$existing.game.engine)) + $models) @($V.optional))) { Pause-End; Stop-Setup 1 }
             Step $T.s3
             foreach ($m in @($models | Where-Object { -not (Tool $_).app })) { [void](Connect-Ai $m ($m -eq $team.main)) }
             Pause-End; Stop-Setup 0
         }
         default {
-            $team = Select-Team
+            $eng = [string]$existing.game.engine; if (-not $eng) { $eng = 'godot' }
+            $team = Select-Team $eng
             Step $T.s2
-            if (-not (Invoke-Checklist (@($V.base) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
+            if (-not (Invoke-Checklist (@($V.base) + (Get-EngineTools $eng) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
             Step $T.s3
             foreach ($m in @($team.models)) { [void](Connect-Ai $m ($m -eq $team.main)) }
             Connect-App $team.app
@@ -594,10 +627,30 @@ if ((Test-Path $stateFile) -and -not $DryRun) {
         if ((Ask ($T.found -f $old.work) 'y') -match '^[yY]') { Start-Guide $old.work $false; Stop-Setup 0 }
     }
 }
+# projects made earlier (for example with an older kit): continue one, update its kit, or start a new one
+$gamesDir = Join-Path $env:USERPROFILE 'Games'
+if (-not $DryRun -and (Test-Path $gamesDir)) {
+    $projs = @(Get-ChildItem -Directory $gamesDir -ErrorAction SilentlyContinue | Where-Object { Test-Path (Join-Path $_.FullName 'bones\profile.yaml') })
+    if ($projs.Count -gt 0) {
+        Say ''; Say $T.projects 'Cyan'
+        for ($i = 0; $i -lt $projs.Count; $i++) {
+            $kv = ''; $kf = Join-Path $projs[$i].FullName 'bones\KIT_VERSION'; if (Test-Path $kf) { $kv = (Read-Utf8File $kf).Trim() }
+            Say ("   {0} = {1}   (kit {2})" -f ($i + 1), $projs[$i].Name, $kv)
+        }
+        $pc = Ask $T.projq 'b'
+        if ($pc -match '^\d+$' -and [int]$pc -ge 1 -and [int]$pc -le $projs.Count) { Start-Guide $projs[[int]$pc - 1].FullName $false; Stop-Setup 0 }
+        if ($pc -match '^[uU]\s*(\d+)$' -and [int]$Matches[1] -ge 1 -and [int]$Matches[1] -le $projs.Count) {
+            $pd = $projs[[int]$Matches[1] - 1].FullName
+            & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pd 'scripts\bones.ps1') update | Out-Host
+            Pause-End; Stop-Setup 0
+        }
+    }
+}
 Say $T.steps 'DarkGray'
-$team = Select-Team
+$team = Select-Team ''
+$script:Engine = $team.engine
 Step $T.s2
-if (-not (Invoke-Checklist (@($V.base) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
+if (-not (Invoke-Checklist (@($V.base) + (Get-EngineTools $team.engine) + @($team.app) + @($team.models)) @($V.optional))) { Pause-End; Stop-Setup 1 }
 Step $T.s3
 $gh = Connect-GitHub
 foreach ($m in @($team.models)) { [void](Connect-Ai $m ($m -eq $team.main)) }
@@ -631,18 +684,21 @@ if (Test-IsKitRepo $Root) {
 Set-GitIdentity $work
 Write-Utf8File (Join-Path $work 'bones\profile.yaml') $profileText
 Write-Utf8File (Join-Path $work 'bones\profile.local.yaml') $localText
+if ($team.engine -eq 'roblox') { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts\bones.ps1') engine roblox | Out-Host }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts\bones.ps1') init | Out-Host
 git -C $work add -A 2>$null
 git -C $work commit -q -m "Set up the project with MULAI/START: profile, tier, AI team" 2>$null
 git -C $work push -q 2>$null
-$issueTitle = 'Write the Game Soul card'
+$issueTitle = 'Find the core loop (loop canvas + gray-box variants)'
 $have = (gh issue list -R "$gh/$($ans.repo)" --search $issueTitle --json number --jq 'length' 2>$null | Out-String).Trim()
 if ($have -eq '0' -or -not $have) {
     $pitch = $ans.pitch; if ($pitch -eq '?') { $pitch = '(no idea yet - find one together with the owner first)' }
-    $body = "Pillar: all`n`nGoal: write ``docs/GAME_SOUL.md`` together with the owner, starting from the pitch:`n> $pitch`n`nDone when:`n- [ ] the owner approved the Game Soul card`n- [ ] ``docs/SCOPE.md`` lists the S version (1 core mechanic, 1 level/arena, win + lose, simple menu)"
+    $lp = @(); foreach ($kv in @(@('Core loop (every ~30 s)', $ans.loop), @('Why it is fun', $ans.fun), @('Why players come back', $ans.back))) { $x = $kv[1]; if (-not $x) { $x = '(not sure yet - find it with the owner)' }; $lp += "- $($kv[0]): $x" }
+    $body = "Pillar: all`n`nLoop first: no systems (saving, progression, shop, economy, long story, UI polish) before the Loop gate in ``bones/STAGES.md``.`n`nGoal: with skill ``loop-lab``, write ``docs/LOOP.md`` (4-layer loop canvas) with the owner, starting from the pitch:`n> $pitch`n`n" + ($lp -join "`n") + "`n`nDone when:`n- [ ] the owner approved the loop canvas (30 seconds / session / meta / social)`n- [ ] 2-3 gray-box variants are listed, each with a success measure`n- [ ] one ``loop-experiment`` Issue exists per variant`n- [ ] ``docs/GAME_SOUL.md`` pillars match the loop"
     $bf = Join-Path $LogDir 'issue1.md'; Write-Utf8File $bf $body
     gh issue create -R "$gh/$($ans.repo)" --title $issueTitle --body-file $bf | Out-Host
 }
+Push-Location $work; try { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'scripts\bones.ps1') labels | Out-Host } finally { Pop-Location }
 $st = (Read-Utf8File $stateFile) | ConvertFrom-Json; $st | Add-Member -NotePropertyName work -NotePropertyValue $work -Force
 Write-Utf8File $stateFile (($st | ConvertTo-Json -Depth 6) + "`n")
 $label = New-DesktopShortcut $work $ans.repo

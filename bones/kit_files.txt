@@ -23,6 +23,8 @@ bones/mcp/catalog.yaml
 bones/genres
 bones/skills
 bones/setup
+bones/templates
+bones/github
 bones/web
 scripts
 engines

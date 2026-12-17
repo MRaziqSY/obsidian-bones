@@ -1,8 +1,12 @@
 {
   "about": "Single source for tools, AI CLIs, subscriptions and tiers. Read by MULAI (bones/setup/setup.ps1), scripts/bones.ps1, the checks and the vendor watch. Change a vendor HERE, then run: pwsh scripts/bones.ps1 check",
-  "checked": "2026-12-16",
+  "checked": "2026-12-17",
   "kit_repo": "MRaziqSY/obsidian-bones",
-  "base": ["git", "gh", "pwsh", "uv", "node", "godot"],
+  "base": ["git", "gh", "pwsh", "uv", "node"],
+  "engines": {
+    "godot": { "label": "Godot 4.8", "tools": ["godot"], "platforms": ["windows", "linux", "web"] },
+    "roblox": { "label": "Roblox (Roblox Studio + Rojo, via Rokit)", "tools": ["rokit", "roblox_studio"], "platforms": ["roblox"], "module": "engines/roblox" }
+  },
   "optional": ["vscode", "blender"],
   "tools": {
     "git": { "label": "Git", "exe": "git", "auto": { "type": "winget", "id": "Git.Git" }, "url": "https://git-scm.com/download/win",
@@ -23,6 +27,16 @@
     "godot": { "label": "Godot 4.8", "exe": "godot", "auto": { "type": "winget", "id": "GodotEngine.GodotEngine" }, "url": "https://godotengine.org/download/windows/",
       "manual": { "id": ["Klik tombol \"Godot Engine\" (BUKAN versi .NET).", "Ekstrak zip-nya ke folder: %LOCALAPPDATA%\\Programs\\Godot"],
                   "en": ["Click \"Godot Engine\" (NOT the .NET version).", "Extract the zip into: %LOCALAPPDATA%\\Programs\\Godot"] } },
+    "rokit": { "label": "Rokit (Roblox tools: rojo, stylua, selene, luau-lsp, lune)", "exe": "rokit", "path_add": "%USERPROFILE%\\.rokit\\bin",
+      "auto": { "type": "script", "id": "https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1" }, "url": "https://github.com/rojo-rbx/rokit",
+      "manual": { "id": ["Buka Start, ketik PowerShell, buka.", "Salin-tempel perintah ini lalu Enter:  Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression", "Tutup lalu buka lagi jendela ini (MULAI)."],
+                  "en": ["Open Start, type PowerShell, open it.", "Paste this command and press Enter:  Invoke-RestMethod https://raw.githubusercontent.com/rojo-rbx/rokit/main/scripts/install.ps1 | Invoke-Expression", "Close and reopen this window (START)."] },
+      "watch": ["https://github.com/rojo-rbx/rokit/releases", "https://github.com/rojo-rbx/rojo/releases"] },
+    "roblox_studio": { "label": "Roblox Studio", "app": true, "startmenu": "Roblox Studio",
+      "auto": { "type": "manual", "id": "" }, "url": "https://create.roblox.com/landing",
+      "manual": { "id": ["Klik \"Start Creating\" lalu unduh Roblox Studio, buka berkasnya (RobloxStudioInstaller).", "Login dengan akun Roblox Anda (buat gratis di roblox.com bila belum punya).", "Di Studio: Assistant -> ikon pengaturan -> MCP -> Quick connect: Claude Code (dan Codex bila dipakai)."],
+                  "en": ["Click \"Start Creating\", download Roblox Studio and open the file (RobloxStudioInstaller).", "Sign in with your Roblox account (create one for free at roblox.com).", "In Studio: Assistant -> settings icon -> MCP -> Quick connect: Claude Code (and Codex if you use it)."] },
+      "watch": ["https://create.roblox.com/docs/studio/mcp"] },
     "vscode": { "label": "VS Code", "exe": "code", "auto": { "type": "winget", "id": "Microsoft.VisualStudioCode" }, "url": "https://code.visualstudio.com/download",
       "manual": { "id": ["Klik \"Windows\", buka berkasnya, Next sampai Install."], "en": ["Click \"Windows\", open the file, Next until Install."] } },
     "blender": { "label": "Blender", "exe": "blender", "paths": ["C:\\Program Files\\Blender Foundation"], "auto": { "type": "winget", "id": "BlenderFoundation.Blender" }, "url": "https://www.blender.org/download/",
@@ -88,8 +102,12 @@
       "why": { "id": "Google menutup login Gemini CLI untuk akun pribadi sejak 18 Juni 2026 (penggantinya Antigravity CLI).", "en": "Google stopped Gemini CLI sign-in for personal accounts on 18 June 2026 (replaced by Antigravity CLI)." } }
   },
   "subscriptions": {
-    "claude": { "label": "Claude Pro / Max", "price": "$20 / $100+ per month", "main": "claude", "app": "claude_app", "reviewer": "agy", "url": "https://claude.com/pricing", "recommended": true },
-    "chatgpt": { "label": "ChatGPT Plus / Pro", "price": "$20 / $100+ per month", "main": "codex", "app": "chatgpt_app", "reviewer": "agy", "url": "https://chatgpt.com/pricing" },
+    "claude": { "label": "Claude Pro / Max", "price": "$20 / $100+ per month", "main": "claude", "app": "claude_app", "reviewer": "agy", "url": "https://claude.com/pricing", "recommended": true,
+      "routes": { "Opus": "plans, hard bugs, first gray-box of a loop", "Sonnet": "routine Issues, fixes, cloud/GitHub Action runs (setup-token uses Sonnet)", "Haiku": "subagents only" },
+      "github": { "action": "anthropics/claude-code-action@v1 with secret CLAUDE_CODE_OAUTH_TOKEN (claude setup-token)", "cloud": "Claude cloud scheduled tasks (routines): bones/github/claude-cloud-task.md" } },
+    "chatgpt": { "label": "ChatGPT Plus / Pro", "price": "$20 / $100+ per month", "main": "codex", "app": "chatgpt_app", "reviewer": "agy", "url": "https://chatgpt.com/pricing",
+      "routes": { "Instant": "light discussion (does not use the Plus limit)", "GPT-6.2 Sol": "daily tasks, small Issues, routine reviews", "GPT-6.3 Astra": "big plans, SPECs, deep research, important reviews (Medium/High)" },
+      "github": { "review": "Codex automatic code review: install the ChatGPT Codex Connector GitHub app, enable the repo at chatgpt.com/settings/code-review, turn on Automatic review", "bot": "chatgpt-codex-connector[bot]" } },
     "google": { "label": "Google AI Pro / Ultra", "price": "$19.99+ per month", "main": "agy", "app": "agy_app", "reviewer": "copilot", "url": "https://gemini.google/subscriptions/" }
   },
   "tiers": {

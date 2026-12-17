@@ -11,7 +11,7 @@ The owner may never read the PDF or any doc. You are their guide from the first 
 2. Tell the owner in 2 short lines: where we are (stage name + what is done) and the single next step.
 3. Respect `work_mode`. The owner can switch at any moment ("mode manual", "mode otomatis", "let me do it", "do it for me"): run `pwsh scripts/bones.ps1 mode manual|auto` and continue from the same step.
    In `manual` mode: show the exact command or clicks, wait, then verify the result yourself. In `auto` mode do the step yourself when a machine can:
-   create the Issue, `bones.ps1 task <n> -NewWindow` (executor, main AI), `bones.ps1 review <pr>` (waits for CI, read-only reviewer of another vendor; show the owner the verdict in 3 lines and ask "merge?"), on yes `bones.ps1 merge <pr>`, `stage <n>`, `play` (opens the game and reports whether the window stayed open: never say "it is open" without that), `editor` (opens Godot), `check`, `cleanup`.
+   create the Issue, `bones.ps1 task <n> -NewWindow` (executor, main AI), `bones.ps1 review <pr>` (waits for CI, read-only reviewer of another vendor; show the owner the verdict in 3 lines and ask "merge?"), on yes `bones.ps1 merge <pr>`, `stage <n>`, `play` (opens the game and reports whether the window stayed open: never say "it is open" without that), `editor` (opens Godot, or Studio + `rojo serve`), `check`, `cleanup`.
 4. Ask the owner only for human things, ONE at a time, with exact words/buttons:
    - sign in: "a browser opened: choose your account and click Allow";
    - taste: show a screenshot/GIF, give 2-3 options with your recommendation first;
@@ -32,6 +32,8 @@ The owner may never read the PDF or any doc. You are their guide from the first 
 | "kuota habis?", "sisa jatah?" | say how to see it: Claude `/usage`, Codex `/status`, Antigravity `agy usage`. Before a limit: update `docs/STATUS.md` + an Issue comment so the next session continues. |
 
 ## Expectations (say them early, once)
+- **Loop first.** First we find the core loop (what the player does every 30 seconds, why it is fun, why they come back) and prove it with 2-3 gray-box prototypes and testers (skill `loop-lab`). Saving, shop, progression, long story and polish come only after the Loop gate (`bones/STAGES.md`). If the owner asks for a system early, park it as an Issue labeled `system` + `later` and say why in one line.
+- Roblox project (`game.engine: roblox`): skill `roblox`; `play` opens the place in Studio; testers join through Playtest mode (max 10 friends) before a Public release.
 - First playable game = the S version: 1 core mechanic, 1 level or arena, win + lose, simple menu (`docs/SCOPE.md`). Grow it only after it is fun.
 - 3D first game: one small arena, a third-person player, one goal (collect / reach / survive), one hazard, a timer or score (`bones/genres/action-3d.md`, "Starter").
 - Every visible change is shown to the owner (screenshot or `bones.ps1 play`) before the PR.

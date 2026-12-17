@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  issues: read
   checks: write
   pull-requests: write
 jobs:
@@ -18,20 +19,27 @@ jobs:
         shell: pwsh
         env:
           PRIVACY_WORDS: ${{ secrets.PRIVACY_WORDS }}
+          GH_TOKEN: ${{ github.token }}
         run: ./scripts/bones.ps1 check
   godot:
     name: Godot import + GdUnit4 tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-godot
-      - name: Import project and fail on script errors
+      - name: Godot project here?
+        id: e
+        run: if [ -f game/project.godot ]; then echo "godot=true" >> "$GITHUB_OUTPUT"; else echo "No Godot project (game/project.godot) - skipped (Roblox projects use roblox.yml)."; fi
+      - if: steps.e.outputs.godot == 'true'
+        uses: ./.github/actions/setup-godot
+      - if: steps.e.outputs.godot == 'true'
+        name: Import project and fail on script errors
         run: |
           godot --headless --path game --import 2>&1 | tee import.log
           godot --headless --path game --import 2>&1 | tee -a import.log
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
           godot --headless --path game -s res://tools/check_scripts.gd
-      - name: GdUnit4 (reachability 2D + 3D, critical path)
+      - if: steps.e.outputs.godot == 'true'
+        name: GdUnit4 (reachability 2D + 3D, critical path)
         uses: godot-gdunit-labs/gdUnit4-action@v1
         with:
           godot-version: "4.8"

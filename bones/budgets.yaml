@@ -6,3 +6,6 @@ memory_mb_peak: 256        # peak static memory during the benchmark
 startup_ms: 3000           # project start to first frame
 build_mb: 120              # exported Windows build size (checked by release.yml)
 soak_memory_growth_pct: 10 # soak test: memory at the end vs. after warm-up
+# Loop gate (bones/STAGES.md stage 2, skill loop-lab). Measured per gray-box test round, written into docs/LOOP.md.
+loop_play_again_pct: 60    # >= this % of testers answer "yes" to "would you play again?"
+loop_session_minutes: 8    # average session length target (minutes) for the gray-box loop

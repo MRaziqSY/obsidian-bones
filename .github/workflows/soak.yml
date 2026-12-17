@@ -16,12 +16,17 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-godot
-      - name: Soak test
+      - name: Godot project here?
+        id: e
+        run: if [ -f game/project.godot ]; then echo "godot=true" >> "$GITHUB_OUTPUT"; else echo "No Godot project (game/project.godot) - skipped (Roblox projects use roblox.yml)."; fi
+      - if: steps.e.outputs.godot == 'true'
+        uses: ./.github/actions/setup-godot
+      - if: steps.e.outputs.godot == 'true'
+        name: Soak test
         shell: pwsh
         run: ./scripts/bones.ps1 soak -Minutes ${{ github.event.inputs.minutes || '120' }}
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - if: steps.e.outputs.godot == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: soak
           path: logs/soak.csv

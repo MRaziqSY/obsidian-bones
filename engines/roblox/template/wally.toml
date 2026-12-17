@@ -1,0 +1,10 @@
+# Only for Jest-Roblox tests that run inside Roblox (CI, through Open Cloud Luau Execution). Install: wally install
+[package]
+name = "owner/game"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[dev-dependencies]
+Jest = "roblox/jest@=3.20.0"
+JestGlobals = "roblox/jest-globals@=3.20.0"

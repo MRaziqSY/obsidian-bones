@@ -11,3 +11,7 @@ Build: tag `v...` (the exported build, rule R6). Tester: first name or nickname 
 7. Would you play again tomorrow? (yes / maybe / no)
 
 Observer: turn every answer into Issues with the skill `playtest-report` (classes P/F/K/V). Attach `user://telemetry.csv` if available.
+
+Loop gate (stages 1-2, skill `loop-lab`): question 7 counts "yes" only (maybe = no) for `loop_play_again_pct`; question 4 is
+"the most exciting moment" every tester must name; write the session minutes and the funnel steps
+(`bones/templates/FUNNEL.md`) per round into `docs/LOOP.md`. Roblox gray-box rounds: Playtest mode, up to 10 early testers.

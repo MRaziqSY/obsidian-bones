@@ -1,0 +1,21 @@
+# Answers for: setup.ps1 -Lang id -Simulate all -Answers scripts/tests/setup_answers_roblox.txt -OutDir <dir>
+# (no language line: -Lang id, as the one-file starter passes it)  tier Normal, engine ROBLOX, subscription Claude, install AUTOMATIC
+1
+2
+1
+1
+# interview (Roblox: no 2D/3D and no platform question): name, pitch, genre (default), loop, fun, return, hours, weeks, experience, assets, mode, forbidden words, private, repo
+Penguji Roblox
+Kamu adalah nelayan yang harus menangkap ikan langka sebelum badai.
+
+Menangkap ikan dengan menekan tepat waktu lalu menjualnya di dermaga
+Bunyi dan kilau saat ikan langka tertangkap
+Ikan langka baru setiap hari dan papan skor teman
+8
+4
+1
+3
+1
+
+y
+nelayan-badai
