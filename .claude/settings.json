@@ -11,13 +11,15 @@
       "Bash(gh run *)", "Bash(gh release view *)", "Bash(gh auth status)",
       "Bash(pwsh scripts/bones.ps1 *)", "Bash(pwsh -File scripts/bones.ps1 *)", "Bash(powershell -File scripts/bones.ps1 *)",
       "Bash(git worktree remove *)", "Bash(git worktree prune)", "Bash(git branch -d *)", "Bash(gh pr edit *)", "Bash(gh pr ready *)", "Bash(gh label *)", "Bash(python *)", "Bash(py *)", "Bash(uv run *)", "Bash(godot *)", "Bash(blender --background *)",
+      "Bash(rojo build *)", "Bash(rojo sourcemap *)", "Bash(stylua *)", "Bash(selene *)", "Bash(lune run *)", "Bash(luau-lsp analyze *)", "Bash(rokit install*)", "Bash(git push -u origin claude/*)",
       "PowerShell(git status)", "PowerShell(git status *)", "PowerShell(git diff *)", "PowerShell(git log *)", "PowerShell(git show *)",
       "PowerShell(git add *)", "PowerShell(git commit *)", "PowerShell(git push -u origin issue-*)", "PowerShell(git push origin issue-*)", "PowerShell(git push -u origin kit-update-*)", "PowerShell(git pull *)", "PowerShell(git fetch *)",
       "PowerShell(git switch *)", "PowerShell(git checkout -b *)", "PowerShell(git branch --list *)", "PowerShell(git branch --show-current)", "PowerShell(git worktree list)", "PowerShell(git worktree add *)",
       "PowerShell(gh issue *)", "PowerShell(gh pr create *)", "PowerShell(gh pr view *)", "PowerShell(gh pr diff *)", "PowerShell(gh pr checks *)", "PowerShell(gh pr list *)", "PowerShell(gh pr comment *)",
       "PowerShell(gh run *)", "PowerShell(gh release view *)", "PowerShell(gh auth status)",
       "PowerShell(pwsh scripts/bones.ps1 *)", "PowerShell(pwsh -File scripts/bones.ps1 *)", "PowerShell(./scripts/bones.ps1 *)", "PowerShell(.\\scripts\\bones.ps1 *)",
-      "PowerShell(git worktree remove *)", "PowerShell(git worktree prune)", "PowerShell(git branch -d *)", "PowerShell(gh pr edit *)", "PowerShell(gh pr ready *)", "PowerShell(gh label *)", "PowerShell(python *)", "PowerShell(py *)", "PowerShell(uv run *)", "PowerShell(godot *)", "PowerShell(blender --background *)", "PowerShell(& $env:GODOT *)", "PowerShell(& \"$env:GODOT\" *)"
+      "PowerShell(git worktree remove *)", "PowerShell(git worktree prune)", "PowerShell(git branch -d *)", "PowerShell(gh pr edit *)", "PowerShell(gh pr ready *)", "PowerShell(gh label *)", "PowerShell(python *)", "PowerShell(py *)", "PowerShell(uv run *)", "PowerShell(godot *)", "PowerShell(blender --background *)",
+      "PowerShell(rojo build *)", "PowerShell(rojo sourcemap *)", "PowerShell(stylua *)", "PowerShell(selene *)", "PowerShell(lune run *)", "PowerShell(luau-lsp analyze *)", "PowerShell(rokit install*)", "PowerShell(git push -u origin claude/*)", "PowerShell(& $env:GODOT *)", "PowerShell(& \"$env:GODOT\" *)"
     ],
     "ask": [
       "Bash(pwsh scripts/bones.ps1 merge *)", "Bash(pwsh -File scripts/bones.ps1 merge *)", "Bash(gh pr merge *)",
