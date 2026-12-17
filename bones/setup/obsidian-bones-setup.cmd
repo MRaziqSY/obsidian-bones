@@ -100,7 +100,8 @@ Say (M '3/3  Menjalankan MULAI ...' '3/3  Starting START ...')
 $Setup = Join-Path $KitHome 'bones\setup\setup.ps1'
 $A = @('-NoProfile', '-ExecutionPolicy', 'Bypass')
 if (-not $Test) { $A += '-NoExit' }
-$A += @('-File', $Setup, '-Lang', $(if ($IsId) { 'id' } else { 'en' }))
+$A += @('-File', $Setup)
+if ($env:BONES_LANG) { $A += @('-Lang', $env:BONES_LANG) }   # tests; a person is asked the language first (MULAI)
 if ($env:BONES_SIMULATE) { $A += @('-Simulate', $env:BONES_SIMULATE) }
 if ($env:BONES_ANSWERS) { $A += @('-Answers', $env:BONES_ANSWERS) }
 if ($env:BONES_OUTDIR) { $A += @('-OutDir', $env:BONES_OUTDIR) }
