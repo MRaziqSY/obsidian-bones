@@ -3,6 +3,24 @@
 $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $script:OnWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
 
+# UTF-8 console: AI CLIs print UTF-8 (dashes, emoji); without this Windows decodes them as an old code page (mojibake in logs)
+try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { }
+
+# Quote one argument for Start-Process / a command line (paths with spaces, e.g. C:\Users\First Last\Games\x)
+function Format-Arg([string]$s) { if ($s -match '[\s"]' -or $s -eq '') { return '"' + ($s -replace '"', '\"') + '"' }; return $s }
+
+# Run a native check quietly and return only its exit code. Plain `*> $null` still writes red NativeCommandError
+# lines into the MULAI transcript on Windows PowerShell 5.1, which scares new users.
+function Invoke-Quiet([string]$Exe, [string[]]$ArgList) {
+    $o = [IO.Path]::GetTempFileName(); $e = [IO.Path]::GetTempFileName()
+    try {
+        $sp = @{ FilePath = $Exe; NoNewWindow = $true; Wait = $true; PassThru = $true; RedirectStandardOutput = $o; RedirectStandardError = $e }
+        if (@($ArgList).Count -gt 0) { $sp.ArgumentList = (@($ArgList | ForEach-Object { Format-Arg $_ }) -join ' ') }
+        $p = Start-Process @sp
+        return $p.ExitCode
+    } catch { return 1 } finally { Remove-Item $o, $e -Force -ErrorAction SilentlyContinue }
+}
+
 function Write-Ok([string]$m)   { Write-Host "  [ OK ] $m" -ForegroundColor Green }
 function Write-Bad([string]$m)  { Write-Host "  [FAIL] $m" -ForegroundColor Red }
 function Write-Warn2([string]$m){ Write-Host "  [WARN] $m" -ForegroundColor Yellow }

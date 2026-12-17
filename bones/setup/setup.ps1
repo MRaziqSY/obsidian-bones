@@ -27,7 +27,7 @@ function Ask([string]$q, [string]$def) {
     if ($null -ne $script:AnsQ) {
         $a = ''; if ($script:AnsQ.Count -gt 0) { $a = [string]$script:AnsQ.Dequeue() }
         Write-Host "$q [$def] > $a"
-    } else { $a = Read-Host "$q [$def]" }
+    } else { $a = Read-Host "$q [$def]"; Write-Host "  > $a" -ForegroundColor DarkGray }   # Read-Host input is not in the transcript
     if ([string]::IsNullOrWhiteSpace($a)) { return $def }
     return $a.Trim()
 }
@@ -59,7 +59,7 @@ $TX = @{
   gate = 'Proyek gim belum dimulai karena daftar periksa belum lengkap. Jalankan MULAI.cmd lagi setelah memasang; yang sudah terpasang tidak diulang.'
   optq = 'Pasang juga (opsional)?'; noWinget = 'winget (App Installer) belum ada. Microsoft Store terbuka pada "App Installer": klik Get/Update, lalu jalankan MULAI.cmd lagi. Atau pilih m (MANUAL).'
   oldq = 'sudah tidak bisa dipakai. Hapus dari komputer ini? (y/n)'
-  ghlogin = 'Login GitHub: kode muncul di bawah dan browser terbuka; tempel kode lalu klik Authorize. Belum punya akun? Buat dulu di https://github.com/signup (gratis).'
+  ghlogin = 'LOGIN GITHUB. Kode 8 huruf (contoh ABCD-1234) muncul di bawah dan SUDAH DISALIN. Tekan Enter -> browser terbuka -> klik kotak kode, tekan Ctrl+V -> Continue -> Authorize. Belum punya akun? Buat dulu di https://github.com/signup (gratis).'
   gitid = 'Identitas Git diatur dengan email samaran GitHub (noreply), jadi email asli Anda tidak pernah masuk ke repo.'
   ailogin = 'Login {0} memakai {1}. Browser akan terbuka; selesaikan login di sana, lalu kembali ke jendela ini.'
   cplogin = 'Copilot terbuka di jendela ini: ketik /login lalu Enter, ikuti langkahnya, lalu ketik /exit.'
@@ -115,7 +115,7 @@ $TX = @{
   gate = 'The game project did not start because the checklist is incomplete. Run START.cmd again after installing; installed items are not repeated.'
   optq = 'Also install (optional)?'; noWinget = 'winget (App Installer) is missing. The Microsoft Store opens on "App Installer": click Get/Update, then run START.cmd again. Or choose m (MANUAL).'
   oldq = 'no longer works. Remove it from this computer? (y/n)'
-  ghlogin = 'GitHub sign-in: a code appears below and your browser opens; paste the code and click Authorize. No account? Create one at https://github.com/signup (free).'
+  ghlogin = 'GITHUB SIGN-IN. An 8-letter code (like ABCD-1234) appears below and is ALREADY COPIED. Press Enter -> your browser opens -> click the code box, press Ctrl+V -> Continue -> Authorize. No account? Create one at https://github.com/signup (free).'
   gitid = 'Git identity set with your GitHub private (noreply) e-mail, so your real e-mail never enters the repo.'
   ailogin = 'Sign in to {0} with {1}. Your browser opens; finish there, then come back to this window.'
   cplogin = 'Copilot opens in this window: type /login and Enter, follow the steps, then type /exit.'
@@ -211,7 +211,14 @@ function Install-Auto([string]$k) {
         'winget' {
             if (-not (Has 'winget')) { Say $T.noWinget 'Yellow'; Start-Process 'ms-windows-store://pdp/?ProductId=9NBLGGH4NNS1'; return }
             $src = @(); if ($t.auto.source) { $src = @('-s', $t.auto.source) }
-            winget install --id $t.auto.id -e @src --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Host
+            for ($try = 1; $try -le 3; $try++) {
+                $wo = (winget install --id $t.auto.id -e @src --silent --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-String)
+                Write-Host $wo
+                if ($wo -notmatch '1618') { break }
+                # 1618 = another Windows installer is still running (often a Windows update): wait and try again
+                $w = if ($Lang -eq 'id') { '     Penginstal Windows lain masih berjalan. Menunggu 60 detik lalu mencoba lagi ({0}/3) ...' } else { '     Another Windows installer is still running. Waiting 60 seconds, then trying again ({0}/3) ...' }
+                Say ($w -f $try) 'Yellow'; Start-Sleep -Seconds 60
+            }
         }
         'manual' { Show-Manual $k; [void](Ask $T.afterMan 'c'); return }
         'npm' { Refresh-Path; if (Has 'npm') { npm install -g $t.auto.id | Out-Host } else { Say '     npm: install Node.js first' 'Yellow' } }
@@ -224,7 +231,11 @@ function Install-Auto([string]$k) {
         }
     }
     Refresh-Path
-    if ($t.path_add) { Add-UserPath $t.path_add }
+    if ($t.path_add) {
+        Add-UserPath $t.path_add
+        $m = if ($Lang -eq 'id') { '     (Pesan "not in your active PATH" di atas normal: MULAI sudah menambahkannya ke PATH.)' } else { '     (A "not in your active PATH" message above is fine: START already added it to PATH.)' }
+        Say $m 'DarkGray'
+    }
 }
 
 function Show-Manual([string]$k) {
@@ -323,8 +334,7 @@ function Test-AiLogin([string]$k) {
     if (-not $exe) { return $false }
     $st = @($t.status | Where-Object { $_ })
     if ($st.Count -eq 0) { return $null }
-    & $exe @st *> $null
-    return ($LASTEXITCODE -eq 0)
+    return ((Invoke-Quiet $exe $st) -eq 0)
 }
 function Invoke-Smoke([string]$k) {
     $t = Tool $k; $exe = Find-Exe $k
@@ -371,8 +381,10 @@ function Connect-App([string]$k) {
 }
 function Connect-GitHub {
     if ($DryRun) { return 'sim-user' }
-    gh auth status *> $null
-    if ($LASTEXITCODE -ne 0) { Say ''; Say $T.ghlogin 'Cyan'; gh auth login --hostname github.com --git-protocol https --web }
+    if ((Invoke-Quiet 'gh' @('auth', 'status')) -ne 0) {
+        Say ''; Say ('*' * 70) 'Yellow'; Say $T.ghlogin 'Yellow'; Say ('*' * 70) 'Yellow'
+        gh auth login --hostname github.com --git-protocol https --web --clipboard
+    }
     $login = (gh api user --jq .login 2>$null | Out-String).Trim()
     return $login
 }
@@ -440,7 +452,7 @@ function Invoke-Interview([string]$ghLogin) {
                 while ($true) {
                     $v = Get-Slug (Ask $T.q_repo $def); if (-not $v) { $v = $def }
                     $taken = Test-Path (Join-Path (Join-Path $env:USERPROFILE 'Games') $v)
-                    if (-not $taken -and -not $DryRun) { gh repo view $v *> $null; $taken = ($LASTEXITCODE -eq 0) }
+                    if (-not $taken -and -not $DryRun) { $taken = ((Invoke-Quiet 'gh' @('repo', 'view', $v)) -eq 0) }
                     if (-not $taken) { break }
                     Say $T.taken 'Yellow'; $def = "$v-2"
                     if ($null -ne $script:AnsQ -and $script:AnsQ.Count -eq 0) { $v = $def; break }
@@ -514,7 +526,8 @@ function New-DesktopShortcut([string]$work, [string]$name) {
 function Start-Guide([string]$work, [bool]$first) {
     if ($DryRun) { Say 'SIMULATION: AI guide not started' 'Magenta'; return }
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-File', (Join-Path $work 'scripts\bones.ps1'), 'go'); if ($first) { $a += '-First' }
-    Start-Process powershell -ArgumentList $a -WorkingDirectory $work
+    $sh = 'powershell'; if (Has 'pwsh') { $sh = 'pwsh' }   # PowerShell 7 when it is installed (doctor recommends it)
+    Start-Process $sh -ArgumentList (@($a | ForEach-Object { Format-Arg $_ }) -join ' ') -WorkingDirectory $work
     Say $T.started 'Green'
 }
 function Test-IsKitRepo([string]$dir) {

@@ -12,4 +12,6 @@ description: Do exactly one Issue as the executor in your own worktree and open 
 5. Run `pwsh scripts/bones.ps1 check` and the Godot tests; fix failures.
 6. Open the PR with the template; fill "Author model / CLI / vendor:" with your CLI name first (claude, codex, agy or copilot) so the review picks another vendor: `gh pr create --fill` then edit the body.
 6b. Visible change: show the owner (screenshot or `bones.ps1 play`) and get a yes before the PR.
-7. Update `docs/STATUS.md` (2-3 lines). Stop. Do not merge.
+6c. Windows shell: write scripts longer than a few lines to a file (`tools/` or `logs/`) and run the file; Python prints UTF-8 (`PYTHONUTF8=1` is set in `.claude/settings.json`).
+6d. The Issue grows past one session? Stop at a working state, open the PR, and write the rest as a new Issue.
+7. Update `docs/STATUS.md` (2-3 lines; "Next:" = the real next step). Stop. Never run `gh pr merge`: after the review and the owner's yes, the main AI runs `bones.ps1 merge <pr>`.

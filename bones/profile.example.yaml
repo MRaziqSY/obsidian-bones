@@ -17,7 +17,7 @@ stage: 0
 interview_done: true
 work_mode: auto
 ui: app
-kit_version: 0.1.4
+kit_version: 0.1.5
 team:
   size: 2
   config: duo

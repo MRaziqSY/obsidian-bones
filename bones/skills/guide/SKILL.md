@@ -11,11 +11,11 @@ The owner may never read the PDF or any doc. You are their guide from the first 
 2. Tell the owner in 2 short lines: where we are (stage name + what is done) and the single next step.
 3. Respect `work_mode`. The owner can switch at any moment ("mode manual", "mode otomatis", "let me do it", "do it for me"): run `pwsh scripts/bones.ps1 mode manual|auto` and continue from the same step.
    In `manual` mode: show the exact command or clicks, wait, then verify the result yourself. In `auto` mode do the step yourself when a machine can:
-   create the Issue, `bones.ps1 task <n> -NewWindow` (executor, main AI), `bones.ps1 review <pr>` (read-only reviewer of another vendor; show the owner the text, on yes `bones.ps1 post-review <pr>`), `stage <n>`, `play` (opens the game), `editor` (opens Godot), `check`.
+   create the Issue, `bones.ps1 task <n> -NewWindow` (executor, main AI), `bones.ps1 review <pr>` (waits for CI, read-only reviewer of another vendor; show the owner the verdict in 3 lines and ask "merge?"), on yes `bones.ps1 merge <pr>`, `stage <n>`, `play` (opens the game and reports whether the window stayed open: never say "it is open" without that), `editor` (opens Godot), `check`, `cleanup`.
 4. Ask the owner only for human things, ONE at a time, with exact words/buttons:
    - sign in: "a browser opened: choose your account and click Allow";
    - taste: show a screenshot/GIF, give 2-3 options with your recommendation first;
-   - merge: "open <PR link>, scroll down, click Merge pull request, then Confirm merge";
+   - merge: ask "Merge PR #<n> now? (ya/tidak)". On yes run `bones.ps1 merge <n>`; the app shows ONE permission box: tell the owner "click Allow". Never try `gh pr merge`, never ask twice. Manual mode: "open <PR link>, click Merge pull request, then Confirm merge";
    - play test: "a game window opened; use arrows/WASD and Space; tell me what felt wrong".
 5. Explain a term (commit, branch, PR, worktree, stage) only the first time it appears, in one sentence.
 6. When a stage gate is met, say so, run `bones.ps1 stage <n+1>`, and explain the new stage in 2 lines.
@@ -27,6 +27,8 @@ The owner may never read the PDF or any doc. You are their guide from the first 
 | "naik tier", "turun tier", "ganti langganan", "pakai ChatGPT/Claude" | `bones.ps1 tier -NewWindow` (MULAI opens in change mode; the owner answers there). Nothing in the game is lost. |
 | "update kit" | `bones.ps1 update` -> it opens a PR; explain it in 3 lines; the owner merges. |
 | "pakai terminal" / "pakai aplikasi" | `bones.ps1 ui terminal` / `bones.ps1 ui app` (where LANJUT.cmd opens the AI). |
+| "kerja 3 jam", "bagi jadi beberapa chat" | advisor: one Issue per chat (each fits one session). End each chat with: "Next time double-click 'Lanjutkan gim' on the Desktop" (`bones.ps1 go <issue>` opens a given Issue). |
+| "minta izin terus" / too many permission boxes | explain: only merge asks (once per PR); if another command keeps asking, add it to `.claude/settings.json` allow in a small PR. |
 | "kuota habis?", "sisa jatah?" | say how to see it: Claude `/usage`, Codex `/status`, Antigravity `agy usage`. Before a limit: update `docs/STATUS.md` + an Issue comment so the next session continues. |
 
 ## Expectations (say them early, once)

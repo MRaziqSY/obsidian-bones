@@ -56,6 +56,29 @@ jobs:
           $t = Get-Content -Raw (Join-Path $o 'profile.yaml')
           if ($t -notmatch '(?m)^tier: magnum' -or $t -notmatch '(?m)^  reviewer: codex' -or $t -notmatch 'lighthouse keeper') { Write-Host $t; exit 1 }
           Write-Host '  [ OK ] tier change keeps the game and swaps the AI team'
+      - name: Paths with spaces (Windows user names like "First Last")
+        shell: powershell
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'First Last\Games\kit'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Copy-Item -Recurse -Force -Path (Join-Path $PWD '*') -Destination $d
+          . (Join-Path $d 'scripts\lib\common.ps1')
+          if ((Format-Arg 'C:\a b\c') -ne '"C:\a b\c"' -or (Format-Arg 'x') -ne 'x') { Write-Host 'Format-Arg'; exit 1 }
+          if ((Invoke-Quiet 'cmd' @('/c', 'exit', '3')) -ne 3) { Write-Host 'Invoke-Quiet'; exit 1 }
+          # fake Godot: records the --path it received and stays open for a while like a game window
+          $fake = Join-Path $env:RUNNER_TEMP 'Fake Godot\godot fake.cmd'
+          New-Item -ItemType Directory -Force -Path (Split-Path $fake) | Out-Null
+          Set-Content -Encoding ASCII -Path $fake -Value "@echo off`r`necho %~2>`"%~dp0args.txt`"`r`nping -n 9 127.0.0.1 >nul"
+          $env:GODOT = $fake
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'scripts\bones.ps1') play
+          if ($LASTEXITCODE) { Write-Host 'play failed'; exit 1 }
+          $got = (Get-Content (Join-Path (Split-Path $fake) 'args.txt') -Raw).Trim()
+          if ($got -ne (Join-Path $d 'game')) { Write-Host "play passed a broken path: '$got'"; exit 1 }
+          $o = Join-Path $env:RUNNER_TEMP 'sim with space'
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'bones\setup\setup.ps1') -Simulate all -Answers scripts/tests/setup_answers_id.txt -OutDir $o
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o id-normal
+          if ($LASTEXITCODE) { exit 1 }
+          Write-Host '  [ OK ] the kit works from a folder with spaces (play, setup)'
       - name: Kit checks on Windows (PowerShell 7)
         shell: pwsh
         run: ./scripts/bones.ps1 check

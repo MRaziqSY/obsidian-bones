@@ -9,5 +9,5 @@ description: Review a pull request with a fresh context as a different vendor th
 2. Check: Done when items really done; tests exist and pass in CI; budgets (`perf.yml`) green; no personal data; player text not hard-coded; assets have ledger rows.
 3. Automatic review (`bones.ps1 review`): judge from the diff, CI and Issue in the message. Interactive review (`-Interactive`): also run the game or scene if the change is visible and describe what a new player would see (W5).
 4. Write findings as a list: blocking / should fix / nit. Most severe first.
-5. Reply with the review text and your verdict; the kit saves it to `logs/review-<pr>.md`. It is posted ONLY after the owner says yes (`bones.ps1 post-review <pr>`, a PR comment: GitHub blocks approve/request-changes on a PR opened from the same account). The owner merges.
+5. Reply with the review text and your verdict; the kit saves it to `logs/review-<pr>.md`. It is posted when the owner says yes to the merge (`bones.ps1 merge <pr>` posts it first; a PR comment, because GitHub blocks approve/request-changes on a PR opened from the same account). A CI check that is still pending is not blocking; a failed one is.
 6. Never review a PR written by your own vendor in Duo/Team setups (Solo: a new session counts).

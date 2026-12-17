@@ -42,7 +42,7 @@ Tomorrow and every day after: double-click the **Desktop shortcut** (or `LANJUT.
 |---|---|
 | `AGENTS.md` (+ `CLAUDE.md` = `@AGENTS.md`) | the only rule file for every AI, <= 6 KB, checked by CI |
 | `bones/` | `vendors.json` (tools, subscriptions, tiers), interview, stages 0-8, budgets, lessons, 31 skills, MCP catalog, genre modules with starter recipes, setup |
-| `scripts/bones.ps1` | `go`, `task`, `review`, `post-review`, `tier`, `update`, `ui`, `mode`, `stage`, `sync`, `status`, `check`, `doctor`, `bench`, `soak`, `play`, `editor`, `disclosure` |
+| `scripts/bones.ps1` | `go`, `task`, `review`, `post-review`, `merge`, `cleanup`, `tier`, `update`, `ui`, `mode`, `stage`, `sync`, `status`, `check`, `doctor`, `bench`, `soak`, `play`, `editor`, `disclosure` |
 | `docs/` | Game Soul card, one-page GDD, scope ladder, risk map, glossary, ADRs, STATUS, playtest form |
 | `assets/LEDGER.csv` | where every asset came from (license, AI tool) - CI rejects assets without a row |
 | `game/` | Godot 4.8 sample: one 2D and one 3D scene, GdUnit4 tests, benchmark and soak scenes |
