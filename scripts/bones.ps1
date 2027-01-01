@@ -491,10 +491,15 @@ function Invoke-Merge {
     if ($ci -eq 'pending') { throw "CI is still running on PR #$n after 20 minutes. Not merged; run bones.ps1 merge $n again later." }
     gh pr merge $n --merge --delete-branch --match-head-commit $pr.headRefOid | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "GitHub did not merge PR #$n. If it got a new commit, review it again. Otherwise look at $($pr.url)." }
+    # It is merged. What follows only tidies this folder, so a message from git must not make it look like a failed merge.
+    $ErrorActionPreference = 'Continue'
     Remove-PrWorktrees $pr.headRefName $n
     Push-Location $script:Root
-    try { git switch main -q 2>$null; git pull --ff-only -q 2>$null } finally { Pop-Location }
+    $fresh = $false
+    try { git switch main -q 2>$null; if ($LASTEXITCODE -eq 0) { git pull --ff-only -q 2>$null; $fresh = ($LASTEXITCODE -eq 0) } } finally { Pop-Location }
+    if (-not $fresh) { Write-Warn2 'this folder is not on the newest main yet (unsaved changes or offline): git switch main, then git pull' }
     Write-Ok "PR #$n merged into main: $($pr.title). Next: update docs/STATUS.md (what changed, what is next)."
+    $global:LASTEXITCODE = 0
 }
 
 function Invoke-Cleanup {
