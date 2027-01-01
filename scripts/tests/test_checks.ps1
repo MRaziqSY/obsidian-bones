@@ -1,5 +1,5 @@
 # Tests three things that once passed without anybody noticing (kit 0.2.1): an asset without a ledger row, a key inside source
-# code, and a merge without an answer from GitHub or of a commit nobody reviewed.
+# code, and a merge without an answer from GitHub or of a commit nobody reviewed. And that a second review leaves the main folder alone.
 # Works on a copy of the kit with a pretend `gh`, so nothing reaches GitHub. Windows PowerShell 5.1 and PowerShell 7 (CI kit.yml + any PC).
 # Usage: test_checks.ps1 [-Work <folder>]
 param([string]$Work = '')
@@ -124,6 +124,32 @@ try {
     Set-Pr 'MERGED' $a
     $r = Invoke-Kit @('merge', '7')
     Test-That 'a PR that is already merged only gets cleaned up' ($r.Code -eq 0 -and (Get-Asked) -notmatch 'pr merge') $r.Log
+
+    # 4) review again after a new commit: its own folder follows, the main folder is left alone even if that one was deleted by hand
+    $me = @('-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'core.autocrlf=false')
+    $remote = Join-Path $Work 'remote.git'; $folder = Join-Path $Work 'kit-wt/pr-7'
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    Push-Location $Kit
+    git init -q --bare $remote 2>$null; git remote add origin $remote 2>$null
+    git checkout -q -b main 2>$null; git @me add -A 2>$null; git @me commit -q -m one 2>$null; git push -q origin main 2>$null
+    git checkout -q -b issue-7-x 2>$null
+    foreach ($i in 1, 2) {
+        Add-Content -Path 'README.md' -Value "line $i"; git @me commit -q -a -m "change $i" 2>$null
+        git push -q origin HEAD:refs/pull/7/head 2>$null; Set-Variable "c$i" ((git rev-parse HEAD) | Out-String).Trim()
+    }
+    git checkout -q main 2>$null; git push -q origin "+${c1}:refs/pull/7/head" 2>$null
+    Pop-Location
+    [IO.File]::WriteAllText((Join-Path $Fake 'codex.ps1'), "if (`$args[0] -eq 'login') { exit 0 }`n`$input | Out-Null`n'Approve. ' + ('Everything shown was checked. ' * 9)`nexit 0`n")
+    Set-Pr 'OPEN' $c1; $r = Invoke-Kit @('review', '7', '--model', 'codex')
+    Test-That 'the review remembers its commit' ($r.Code -eq 0 -and [IO.File]::ReadAllText((Join-Path $Kit 'logs/review-7.sha')).Trim() -eq $c1) $r.Log
+    Push-Location $Kit; git push -q origin "+${c2}:refs/pull/7/head" 2>$null; Pop-Location
+    Set-Pr 'OPEN' $c2; $r = Invoke-Kit @('review', '7', '--model', 'codex')
+    Test-That 'the review folder follows to the new commit' ($r.Code -eq 0 -and ((git -C $folder rev-parse HEAD) | Out-String).Trim() -eq $c2) $r.Log
+    Remove-Item -Recurse -Force $folder; Add-Content -Path (Join-Path $Kit 'LICENSE') -Value 'unsaved work'
+    $r = Invoke-Kit @('review', '7', '--model', 'codex')
+    $now = ((git -C $Kit branch --show-current) | Out-String).Trim()
+    Test-That 'a review folder deleted by hand does not touch unsaved work in the main folder' ($r.Code -eq 0 -and $now -eq 'main' -and [IO.File]::ReadAllText((Join-Path $Kit 'LICENSE')) -match 'unsaved work') $r.Log
+    $ErrorActionPreference = $prev
 } finally { $env:PATH = $oldPath }
 
 Remove-Item -Recurse -Force $Work -ErrorAction SilentlyContinue

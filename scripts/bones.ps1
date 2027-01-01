@@ -340,17 +340,19 @@ function Invoke-Review {
     $main = Get-TeamCli 'main'
     $others = @($others | Where-Object { $_ -ne $main }) + @($others | Where-Object { $_ -eq $main })
     # The folder of an earlier review moves to the newest commit: git refuses to fetch into a branch that is checked out.
-    $old = @(Get-PrWorktrees "pr-$n" $n | Where-Object { $_.Branch -eq "pr-$n" } | Select-Object -First 1)
+    # Only that folder, never the main one, and without --force: git then stops instead of throwing changes away.
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    if ($old.Count -gt 0) {
-        Push-Location $old[0].Path
-        try { git fetch origin "pull/$n/head" --quiet 2>$null; if ($LASTEXITCODE -eq 0) { git checkout --quiet --force -B "pr-$n" FETCH_HEAD 2>$null }; $code = $LASTEXITCODE } finally { Pop-Location }
-    } else {
-        Push-Location $script:Root
-        try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null; $code = $LASTEXITCODE } finally { Pop-Location }
+    git -C $script:Root worktree prune 2>$null   # forget folders that were deleted by hand
+    $old = ''
+    foreach ($w in @(Get-PrWorktrees "pr-$n" $n)) {
+        if ($w.Branch -eq "pr-$n" -and (Test-Path -LiteralPath $w.Path) -and (Resolve-Path -LiteralPath $w.Path).Path -ne $script:Root) { $old = $w.Path }
     }
+    if ($old) {
+        git -C $old fetch origin "pull/$n/head" --quiet 2>$null; $code = $LASTEXITCODE
+        if ($code -eq 0) { git -C $old checkout --quiet -B "pr-$n" FETCH_HEAD 2>$null; $code = $LASTEXITCODE }
+    } else { git -C $script:Root fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null; $code = $LASTEXITCODE }
     $ErrorActionPreference = $prev
-    if ($code -ne 0) { throw "could not get the newest commit of PR #$n. Check the internet and try again." }
+    if ($code -ne 0) { throw "could not bring the review of PR #$n to its newest commit. Check the internet, and that no folder with unsaved changes is on the branch pr-$n (git worktree list)." }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
     if (-not $Opt.NoWait) { [void](Wait-Checks $n 20) }
     $head = (Get-Pr $n 'headRefOid').headRefOid   # the commit this review is about: merge takes no other
