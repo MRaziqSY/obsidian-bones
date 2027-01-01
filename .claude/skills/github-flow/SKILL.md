@@ -24,7 +24,7 @@ no API keys for AI, no third-party orchestrator. Run each step by hand 2-3 times
 | 10 | Fun test: humans + D1 retention and session length | owner + testers | - | **is it fun?** |
 
 ## Setup once (step 0)
-1. **Branch rule:** `pwsh scripts/bones.ps1 protect` (green CI required on `main`). Private repos need GitHub Pro: free for students via the GitHub Student Developer Pack. Then auto-merge becomes available.
+1. **Branch rule:** `pwsh scripts/bones.ps1 protect` (green CI required on `main`, for the owner too, because AIs use the owner's account). Private repos need GitHub Pro: free for students via the GitHub Student Developer Pack. Then auto-merge becomes available.
 2. **Labels:** `pwsh scripts/bones.ps1 labels` (`system`, `loop-experiment`, `later`, `siap-dikode`, `low-risk`).
 3. **Codex automatic review:** install the GitHub app "ChatGPT Codex Connector" on the repo -> chatgpt.com/settings/code-review -> enable the repo -> turn on **Automatic review**. Needs ChatGPT sign-in (Plus or higher); it uses the plan's code-review usage, not Actions minutes. Manual: comment `@codex review` on a PR.
 4. **Claude GitHub Action:** in Claude Code run `/install-github-app` (installs the Claude GitHub App, so its pushes trigger CI), then in a terminal `claude setup-token` (one-year token, uses the Pro/Max plan, runs Sonnet) and save it as the repo secret `CLAUDE_CODE_OAUTH_TOKEN`. The workflow `.github/workflows/claude.yml` is already in the repo: label trigger `siap-dikode`, `--max-turns`, one run at a time, Codex bot in `allowed_bots`, max 2 review-fix rounds. It does nothing until the secret exists.
@@ -36,6 +36,8 @@ no API keys for AI, no third-party orchestrator. Run each step by hand 2-3 times
 - Free-form `@codex <task>` comments on Issues (undocumented, reported silent); only `@codex review`.
 - `codex mcp-server` or MCP bridges built on it (removed by OpenAI); `openai/codex-action` (API key billing).
 - `ANTHROPIC_API_KEY` in the environment or `claude -p --bare` (both leave the subscription).
+- Pushing a `v*` tag or making a release as an AI: it can publish PROD. The owner does that.
+- A `paths` filter on a workflow with a required check: the check never starts and the merge waits forever. Filter inside the workflow.
 - Review loops longer than 2 rounds; two AIs writing the same branch; automating a step before it worked by hand.
 
 ## Model routes (bones/vendors.json `routes`)

@@ -27,8 +27,10 @@
     ],
     "deny": [
       "Bash(git push --force*)", "Bash(git push origin main*)", "Bash(git push -u origin main*)", "Bash(git push -f*)", "Bash(git push origin --force*)", "Bash(git reset --hard*)", "Bash(git clean *)", "Bash(git rebase *)",
+      "Bash(git push --tags*)", "Bash(git push origin --tags*)", "Bash(git push --follow-tags*)", "Bash(git push origin --follow-tags*)", "Bash(git push origin v*)", "Bash(git push origin tag *)", "Bash(git push origin refs/tags/*)", "Bash(git push -u origin v*)", "Bash(gh release create *)",
       "Bash(gh pr review * --approve*)", "Bash(gh repo delete *)", "Bash(gh release delete *)",
       "PowerShell(git push --force*)", "PowerShell(git push origin main*)", "PowerShell(git push -u origin main*)", "PowerShell(git push -f*)", "PowerShell(git push origin --force*)", "PowerShell(git reset --hard*)", "PowerShell(git clean *)", "PowerShell(git rebase *)",
+      "PowerShell(git push --tags*)", "PowerShell(git push origin --tags*)", "PowerShell(git push --follow-tags*)", "PowerShell(git push origin --follow-tags*)", "PowerShell(git push origin v*)", "PowerShell(git push origin tag *)", "PowerShell(git push origin refs/tags/*)", "PowerShell(git push -u origin v*)", "PowerShell(gh release create *)",
       "PowerShell(gh pr review * --approve*)", "PowerShell(gh repo delete *)", "PowerShell(gh release delete *)"
     ]
   }

@@ -23,3 +23,6 @@ Full guide: `engines/roblox/README.md`. Loop first still applies (skill `loop-la
 8. **Roblox rules:** Playtest mode = max 10 early testers (friends, similar age); Public = 16+; under 16 needs Kids & Select;
    social links only on the game page, never in the game; keep AI NPC chat limited (no memory across sessions).
 9. **Funnel:** keep the 5 `AnalyticsService:LogOnboardingFunnelStepEvent` steps working (server side; sent only in a published game).
+10. **Saves:** write one whole profile, at every valuable event and not only on a timer. Store the oldest game version that may still open it, so the game can go back. Never shorten the list of finished purchases: a forgotten receipt pays twice.
+11. **Saving CI minutes:** every job is billed in whole minutes. Documents skip the tests and do not publish TEST (`roblox.yml`, job `scope`). If a test reads a document, take its path out of `DOCUMENTS` there.
+12. **Close TEST in Studio while CI runs:** an open TEST place can make the Open Cloud test answer "Server is busy".

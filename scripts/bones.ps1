@@ -9,12 +9,12 @@
   engine roblox                 turn this project into a Roblox project (engines/roblox/template; MULAI does it when you pick Roblox)
   luau                          Roblox: format check, lint, type check, rojo build, Lune tests (same as CI, on this PC)
   labels                        create the labels system, loop-experiment, later, siap-dikode, low-risk (safe to repeat)
-  protect                       require green CI before merging to main (branch rule; private repos need GitHub Pro / Student Pack)
+  protect                       require green CI before merging to main, for the owner too (branch rule; private repos need GitHub Pro / Student Pack)
   sync                          copy skills to .agents/skills + .claude/skills, regenerate MCP configs
   task <issue> [--model <cli>]  worktree + branch for one Issue, start the CLI as executor (default: team.main)
   review <pr> [--model <cli>]   waits for CI, then read-only review by another vendor -> logs/review-<pr>.md (-Interactive, -NoWait)
   post-review <pr>              post logs/review-<pr>.md as a PR comment (after the owner said yes)
-  merge <pr>                    after the owner's yes: post the review, wait for CI, merge, delete the branch, clean worktrees
+  merge <pr>                    after the owner's yes: post the review, wait for CI, merge exactly the reviewed commit, clean up
   cleanup                       remove worktrees and local branches of merged or closed PRs
   tier [-NewWindow]             change tier / subscription (runs MULAI in change mode)
   update                        update the kit to the latest release as a pull request (game/ and docs/ untouched)
@@ -317,10 +317,18 @@ function Get-ReviewText([string]$Cli, [string]$Dir, [string]$Instr) {
     return $out.Trim()
 }
 
+# One PR as GitHub knows it. Without an answer (offline, signed out, wrong number) it stops: no answer never counts as "done".
+function Get-Pr([int]$Pr, [string]$Fields) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $raw = (gh pr view $Pr --json $Fields 2>$null | Out-String).Trim(); $code = $LASTEXITCODE } finally { $ErrorActionPreference = $prev }
+    if ($code -ne 0 -or -not $raw) { throw "GitHub did not answer about PR #$Pr. Nothing was changed. Check the number, the internet and 'gh auth status', then try again." }
+    return ($raw | ConvertFrom-Json)
+}
+
 function Invoke-Review {
     if (-not $Opt.Number) { throw 'Usage: bones.ps1 review <pr> [--model <claude|codex|agy|copilot>] [-Interactive] [-Post]' }
     $n = $Opt.Number
-    $pr = gh pr view $n --json title,body,url,headRefName,author | ConvertFrom-Json
+    $pr = Get-Pr $n 'title,body,url,headRefName,author'
     # pick a reviewer whose vendor differs from the PR author (PR template line "Author model / CLI / vendor: ...")
     $author = ''; if ($pr.body -match '(?im)^\s*-\s*Author model[^:]*:\s*([A-Za-z]+)') { $author = $Matches[1].ToLower() }
     $authorVendor = ''; foreach ($k in $CLIs.Keys) { if ($author -eq $k -or $author -eq [string]$CLIs[$k].vendor) { $authorVendor = [string]$CLIs[$k].vendor } }
@@ -335,7 +343,9 @@ function Invoke-Review {
     try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null } finally { Pop-Location }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
     if (-not $Opt.NoWait) { [void](Wait-Checks $n 20) }
+    $head = (Get-Pr $n 'headRefOid').headRefOid   # the commit this review is about: merge takes no other
     $diff = Get-ReviewDiff $n 150000
+    if ((Get-Pr $n 'headRefOid').headRefOid -ne $head) { throw "PR #$n got a new commit while the review was being prepared. Run bones.ps1 review $n again." }
     $checks = (gh pr checks $n 2>&1 | Out-String)
     $prof = Get-Profile
     $langName = 'English'; if ([string]$prof.owner.language -eq 'id') { $langName = 'Indonesian (Bahasa Indonesia)' }
@@ -386,9 +396,11 @@ $diff
     }
     if (-not $text) { throw 'no reviewer could finish. Check sign-in / quota: bones.ps1 doctor' }
     $note = ''; if ($fallback) { $note = ' (fallback: same vendor as the author, fresh session)' }
-    $body = "**AI review by $($CLIs[$rev].label) - vendor $($CLIs[$rev].vendor)$note**`n_Written by the AI reviewer, posted from the owner's account._`n`n$text`n`n_Posted with bones.ps1 review. The owner decides; on yes the AI runs bones.ps1 merge._"
+    $body = "**AI review by $($CLIs[$rev].label) - vendor $($CLIs[$rev].vendor)$note**`n_Written by the AI reviewer, posted from the owner's account. Reviewed commit: $head._`n`n$text`n`n_Posted with bones.ps1 review. The owner decides; on yes the AI runs bones.ps1 merge._"
     $out = Join-Path $script:Root "logs/review-$n.md"
     Write-Utf8File $out $body
+    Write-Utf8File (Join-Path $script:Root "logs/review-$n.sha") $head
+    Remove-Item (Join-Path $script:Root "logs/review-$n.posted") -ErrorAction SilentlyContinue   # a new review has not been posted yet
     Write-Host ''; Write-Host $body; Write-Host ''
     if ($Opt.Post) { Invoke-PostReview } else { Write-Ok "saved: logs/review-$n.md  ->  to post it as a PR comment: pwsh scripts/bones.ps1 post-review $n" }
 }
@@ -401,7 +413,7 @@ function Invoke-PostReview {
     if ($LASTEXITCODE -eq 0) {
         Write-Utf8File (Join-Path $script:Root "logs/review-$($Opt.Number).posted") (Get-Date -Format s)
         Write-Ok "review posted on PR #$($Opt.Number). The owner decides; on yes: bones.ps1 merge $($Opt.Number)."
-    }
+    } else { throw "GitHub did not take the review of PR #$($Opt.Number). Nothing was merged. Try again." }
 }
 
 # wait until no check of the PR is pending (CI usually needs 1-3 minutes); returns 'pass', 'fail' or 'pending'
@@ -465,15 +477,20 @@ function Remove-PrWorktrees([string]$Branch, [int]$Pr) {
 function Invoke-Merge {
     if (-not $Opt.Number) { throw 'Usage: bones.ps1 merge <pr>' }
     $n = $Opt.Number
-    $pr = gh pr view $n --json state,headRefName,url,title | ConvertFrom-Json
+    $pr = Get-Pr $n 'state,headRefName,headRefOid,url,title'
     if ($pr.state -ne 'OPEN') { Write-Info "PR #$n is $($pr.state)"; Remove-PrWorktrees $pr.headRefName $n; return }
-    $rev = Join-Path $script:Root "logs/review-$n.md"
+    $rev = Join-Path $script:Root "logs/review-$n.md"; $seen = Join-Path $script:Root "logs/review-$n.sha"
+    # Only the commit that was reviewed is merged. Whatever was pushed after it needs a new look.
+    if (Test-Path $rev) {
+        $reviewed = ''; if (Test-Path $seen) { $reviewed = (Read-Utf8File $seen).Trim() }
+        if ($reviewed -ne $pr.headRefOid) { throw "PR #$n changed after its review. Not merged. Run bones.ps1 review $n again and show the owner the new review." }
+    } else { Write-Warn2 "no review saved here (logs/review-$n.md): make sure the owner saw a review of commit $($pr.headRefOid.Substring(0, 7))" }
     if ((Test-Path $rev) -and -not (Test-Path (Join-Path $script:Root "logs/review-$n.posted"))) { Invoke-PostReview }
     $ci = Wait-Checks $n 20
     if ($ci -eq 'fail') { throw "CI failed on PR #$n. Not merged. Fix it first (gh pr checks $n)." }
     if ($ci -eq 'pending') { throw "CI is still running on PR #$n after 20 minutes. Not merged; run bones.ps1 merge $n again later." }
-    gh pr merge $n --merge --delete-branch | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "GitHub did not merge PR #$n. Open $($pr.url) and click Merge pull request." }
+    gh pr merge $n --merge --delete-branch --match-head-commit $pr.headRefOid | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "GitHub did not merge PR #$n. If it got a new commit, review it again. Otherwise look at $($pr.url)." }
     Remove-PrWorktrees $pr.headRefName $n
     Push-Location $script:Root
     try { git switch main -q 2>$null; git pull --ff-only -q 2>$null } finally { Pop-Location }
@@ -758,13 +775,17 @@ function Invoke-Protect {
     if (-not $repo) { throw 'not a GitHub repository here (gh repo view failed)' }
     $ctx = @('kit checks (AGENTS size, LESSONS, skills, ledger, encoding, privacy)')
     if ((Get-Engine) -eq 'roblox') { $ctx += 'Roblox: format, lint, types, build, Lune tests' } else { $ctx += 'Godot import + GdUnit4 tests' }
-    $body = [ordered]@{ required_status_checks = [ordered]@{ strict = $false; contexts = $ctx }; enforce_admins = $false; required_pull_request_reviews = $null; restrictions = $null; allow_force_pushes = $false; allow_deletions = $false }
+    $body = [ordered]@{ required_status_checks = [ordered]@{ strict = $false; contexts = $ctx }; enforce_admins = $true; required_pull_request_reviews = $null; restrictions = $null; allow_force_pushes = $false; allow_deletions = $false }
     $f = Join-Path ([IO.Path]::GetTempPath()) 'bones_protect.json'
     Write-Utf8File $f (ConvertTo-PrettyJson $body)
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     $o = (gh api -X PUT "repos/$repo/branches/main/protection" --input $f 2>&1 | Out-String)
     $code = $LASTEXITCODE; $ErrorActionPreference = $prev
-    if ($code -eq 0) { Write-Ok "main is protected: merging needs green CI ($($ctx -join '; ')). Auto-merge is now possible for low-risk PRs." ; return }
+    if ($code -eq 0) {
+        Write-Ok "main is protected: merging needs green CI ($($ctx -join '; ')), also for the owner, because AIs use the owner's account. Auto-merge is now possible for low-risk PRs."
+        Write-Info 'If CI itself is broken: GitHub -> Settings -> Branches -> main -> untick "Do not allow bypassing the above settings", merge, tick it again.'
+        return
+    }
     Write-Warn2 'GitHub refused the branch rule. Private repositories need GitHub Pro: free for students via the GitHub Student Developer Pack (education.github.com/pack). Public repositories work on GitHub Free.'
     Write-Info ($o.Trim() -split "`n" | Select-Object -First 2)
 }

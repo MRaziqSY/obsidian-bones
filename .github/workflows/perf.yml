@@ -1,8 +1,12 @@
 name: perf
+# Runs only when the game itself changed. It is not a required check (bones.ps1 protect), so a `paths` filter is safe here.
+# It stays on `ubuntu-latest`: the numbers are compared with bones/budgets.yaml and must come from one kind of machine.
 on:
   push:
     branches: [main]
+    paths: ['game/**', 'bones/budgets.yaml', '.github/workflows/perf.yml', '.github/actions/setup-godot/**']
   pull_request:
+    paths: ['game/**', 'bones/budgets.yaml', '.github/workflows/perf.yml', '.github/actions/setup-godot/**']
   workflow_dispatch:
 permissions:
   contents: read

@@ -12,3 +12,6 @@ description: Plan the project as the advisor: turn goals into Issues with a pill
 4. A hard-to-reverse choice = one-page ADR in `docs/decisions/` (template there). Everything else stays in the PR.
 5. Route tasks: reasoning-heavy (design, review) to the strongest model; mechanical (renames, data entry) to cheap/fast models.
 6. Conflicts between PRs: you decide which lands first and tell the executors in the Issues.
+7. Draw first what waits for what. When the main work is a chain, a second executor does not make it faster. Only really separate tasks run side by side.
+8. Looking for an old decision: search every line that matches, with its date, and then open only the ones you use. The last three hand-offs are not enough. When you correct a decision, name the old one and use the same words.
+9. Choosing a model: fix the task and the pass mark before the first answer. If every model passes, the task was too easy and proves nothing.
