@@ -76,9 +76,9 @@ Set-Text 'src/plain.py' ('mail = "first.last' + '@' + 'school.edu"')
 $r = Invoke-Kit @('check')
 Test-That 'an e-mail address in our own code is found' ($r.Code -ne 0 -and $r.Log -match 'src/plain\.py : e-mail') $r.Log
 foreach ($f in 'src/plain.luau', 'src/plain.py', 'game/addons/library/library.cs') { Remove-Text $f }
-$name = 'Zor' + 'blax'; $env:PRIVACY_WORDS = "$name, Z" + "an"
+$name = 'Zor' + 'blax'; $short = 'Za' + 'n'; $env:PRIVACY_WORDS = "$name, $short"
 try {
-    Set-Text 'src/plain.luau' ('local Zan' + 'imation = 1')
+    Set-Text 'src/plain.luau' ("local $short" + 'imation = 1')
     $r = Invoke-Kit @('check')
     Test-That 'a private word inside another word in code is no alarm' ($r.Code -eq 0) $r.Log
     Set-Text 'src/plain.luau' ('-- made by ' + $name.ToLower())
