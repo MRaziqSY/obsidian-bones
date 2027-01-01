@@ -132,7 +132,12 @@ function Test-Privacy {
                 $hits += "$f : $k"
             }
         }
-        foreach ($w in $words) { if ($t.IndexOf([string]$w, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += "$f : forbidden word" } }
+        if (-not $plain[$f] -and $f -match $library) { continue }
+        # In code only as a whole word, or a short name would be found inside ordinary words (Ani in Animation).
+        foreach ($w in $words) {
+            $found = if ($plain[$f]) { $t.IndexOf([string]$w, [StringComparison]::OrdinalIgnoreCase) -ge 0 } else { $t -match ('(?<![\p{L}\p{N}])' + [regex]::Escape([string]$w) + '(?![\p{L}\p{N}])') }
+            if ($found) { $hits += "$f : forbidden word" }
+        }
     }
     $hits = @($hits | Select-Object -Unique)
     if ($hits.Count -eq 0) { Write-Ok "privacy scan clean ($($words.Count) private words + patterns) (R5)"; return $true }

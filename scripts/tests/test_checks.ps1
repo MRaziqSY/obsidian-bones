@@ -76,6 +76,15 @@ Set-Text 'src/plain.py' ('mail = "first.last' + '@' + 'school.edu"')
 $r = Invoke-Kit @('check')
 Test-That 'an e-mail address in our own code is found' ($r.Code -ne 0 -and $r.Log -match 'src/plain\.py : e-mail') $r.Log
 foreach ($f in 'src/plain.luau', 'src/plain.py', 'game/addons/library/library.cs') { Remove-Text $f }
+$name = 'Zor' + 'blax'; $env:PRIVACY_WORDS = "$name, Z" + "an"
+try {
+    Set-Text 'src/plain.luau' ('local Zan' + 'imation = 1')
+    $r = Invoke-Kit @('check')
+    Test-That 'a private word inside another word in code is no alarm' ($r.Code -eq 0) $r.Log
+    Set-Text 'src/plain.luau' ('-- made by ' + $name.ToLower())
+    $r = Invoke-Kit @('check')
+    Test-That 'a private word in code is found' ($r.Code -ne 0 -and $r.Log -match 'src/plain\.luau : forbidden word') $r.Log
+} finally { Remove-Item env:PRIVACY_WORDS; Remove-Text 'src/plain.luau' }
 
 # 3) merge. The pretend gh writes down what it was asked and answers from files.
 [IO.File]::WriteAllText((Join-Path $Fake 'gh.ps1'), @'

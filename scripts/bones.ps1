@@ -339,8 +339,18 @@ function Invoke-Review {
     $others = @($cands | Where-Object { [string]$CLIs[$_].vendor -ne $authorVendor -and (Get-CliExe $_) })
     $main = Get-TeamCli 'main'
     $others = @($others | Where-Object { $_ -ne $main }) + @($others | Where-Object { $_ -eq $main })
-    Push-Location $script:Root
-    try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null } finally { Pop-Location }
+    # The folder of an earlier review moves to the newest commit: git refuses to fetch into a branch that is checked out.
+    $old = @(Get-PrWorktrees "pr-$n" $n | Where-Object { $_.Branch -eq "pr-$n" } | Select-Object -First 1)
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    if ($old.Count -gt 0) {
+        Push-Location $old[0].Path
+        try { git fetch origin "pull/$n/head" --quiet 2>$null; if ($LASTEXITCODE -eq 0) { git checkout --quiet --force -B "pr-$n" FETCH_HEAD 2>$null }; $code = $LASTEXITCODE } finally { Pop-Location }
+    } else {
+        Push-Location $script:Root
+        try { git fetch origin "pull/$n/head:pr-$n" --force --quiet 2>$null; $code = $LASTEXITCODE } finally { Pop-Location }
+    }
+    $ErrorActionPreference = $prev
+    if ($code -ne 0) { throw "could not get the newest commit of PR #$n. Check the internet and try again." }
     $dir = New-Worktree "pr-$n" "pr-$n" "pr-$n"
     if (-not $Opt.NoWait) { [void](Wait-Checks $n 20) }
     $head = (Get-Pr $n 'headRefOid').headRefOid   # the commit this review is about: merge takes no other
@@ -418,10 +428,17 @@ function Invoke-PostReview {
 
 # wait until no check of the PR is pending (CI usually needs 1-3 minutes); returns 'pass', 'fail' or 'pending'
 function Wait-Checks([int]$Pr, [int]$Minutes) {
-    $end = (Get-Date).AddMinutes($Minutes); $said = $false
+    $end = (Get-Date).AddMinutes($Minutes); $said = $false; $done = $false
+    $ErrorActionPreference = 'Continue'   # "no checks reported" goes to stderr, which stops Windows PowerShell 5.1
     while ($true) {
         $b = @((gh pr checks $Pr --json bucket --jq '.[].bucket' 2>$null | Out-String) -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-        if ($b.Count -gt 0 -and -not ($b -contains 'pending')) { if ($b -contains 'fail' -or $b -contains 'cancel') { return 'fail' }; return 'pass' }
+        if ($b.Count -gt 0 -and -not ($b -contains 'pending')) {
+            if ($b -contains 'fail' -or $b -contains 'cancel') { return 'fail' }
+            # A job that waits for another one appears a few seconds after that one ends. So "all passed" has to hold twice.
+            if ($done) { return 'pass' }
+            $done = $true; Start-Sleep -Seconds 8; continue
+        }
+        $done = $false
         if ((Get-Date) -gt $end) { return 'pending' }
         if (-not $said) { Write-Info "waiting for CI on PR #$Pr (usually 1-3 minutes) ..."; $said = $true }
         Start-Sleep -Seconds 20
@@ -779,7 +796,7 @@ function Invoke-Protect {
     $repo = (gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null | Out-String).Trim()
     if (-not $repo) { throw 'not a GitHub repository here (gh repo view failed)' }
     $ctx = @('kit checks (AGENTS size, LESSONS, skills, ledger, encoding, privacy)')
-    if ((Get-Engine) -eq 'roblox') { $ctx += 'Roblox: format, lint, types, build, Lune tests' } else { $ctx += 'Godot import + GdUnit4 tests' }
+    if ((Get-Engine) -eq 'roblox') { $ctx += @('What has to run', 'Roblox: format, lint, types, build, Lune tests') } else { $ctx += 'Godot import + GdUnit4 tests' }
     $body = [ordered]@{ required_status_checks = [ordered]@{ strict = $false; contexts = $ctx }; enforce_admins = $true; required_pull_request_reviews = $null; restrictions = $null; allow_force_pushes = $false; allow_deletions = $false }
     $f = Join-Path ([IO.Path]::GetTempPath()) 'bones_protect.json'
     Write-Utf8File $f (ConvertTo-PrettyJson $body)
