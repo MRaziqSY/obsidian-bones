@@ -1,7 +1,8 @@
 name: roblox
 # Roblox projects (engines/roblox): format, lint, types, build, Lune tests on a Linux runner. With the secret ROBLOX_API_KEY:
 # Jest-Roblox inside the TEST place (Open Cloud Luau Execution) and, on main, publish the TEST place.
-# In the kit itself it checks engines/roblox/template; in a Godot project it skips in seconds.
+# In the kit itself it checks engines/roblox/template. In a Godot project, and when only documents changed, the cheap job
+# `scope` says so and nothing else starts. The branch rule asks for the job `roblox`; skipped counts as passed there.
 on:
   push:
     branches: [main]
@@ -9,14 +10,49 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: roblox-cloud-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
+  scope:
+    name: What has to run
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.scope.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # a merge and its parents
+      - name: Does the Roblox project have to run?
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          # Documents and marketing. If a test of your game reads a document, take that path out here.
+          DOCUMENTS: '^(docs/.+\.(md|png|jpe?g|webp|gif)|[^/]+\.md|marketing/.+)$'
+        run: |
+          skip=false
+          if [ ! -f default.project.json ] && [ ! -f engines/roblox/template/default.project.json ]; then skip=true; echo "Not a Roblox project."; fi
+          # Which files changed? No clear answer means: run everything.
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=HEAD^1 ;;
+            push) base=$BEFORE; git fetch --quiet --depth=1 origin "$BEFORE" || true ;;
+            *) base= ;;
+          esac
+          files=
+          if [ -n "$base" ]; then files=$(git diff --name-only --no-renames "$base" HEAD) || files=; fi
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qvE "$DOCUMENTS" <<< "$files"; then skip=true; echo "Only documents: no tests, and TEST is not published again."; fi
+          echo "skip=$skip" | tee -a "$GITHUB_OUTPUT"
   roblox:
     name: "Roblox: format, lint, types, build, Lune tests"
+    needs: scope
+    # Only a clear "true" skips it. If `scope` broke before it could decide, this runs.
+    if: ${{ !cancelled() && needs.scope.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    concurrency:
+      group: roblox-cloud-${{ github.ref }}
+      # A new commit of a pull request replaces the older run. On main a run waits: cancelling it could cut off an upload to
+      # the TEST place, and nobody would know which version is there.
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
       ROBLOX_TEST_UNIVERSE_ID: ${{ vars.ROBLOX_TEST_UNIVERSE_ID }}

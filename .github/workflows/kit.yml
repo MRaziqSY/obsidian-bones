@@ -114,6 +114,14 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/verify_setup_sim.ps1 $o id-normal
           if ($LASTEXITCODE) { exit 1 }
           Write-Host '  [ OK ] the kit works from a folder with spaces (play, setup)'
+      - name: Checks, secret scan and merge guard against a pretend GitHub (PowerShell 7)
+        shell: pwsh
+        run: ./scripts/tests/test_checks.ps1
+      - name: Checks, secret scan and merge guard against a pretend GitHub (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test_checks.ps1
+          if ($LASTEXITCODE) { exit 1 }
       - name: Kit checks on Windows (PowerShell 7)
         shell: pwsh
         run: ./scripts/bones.ps1 check

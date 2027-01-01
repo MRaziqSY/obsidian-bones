@@ -1,6 +1,7 @@
 # Deterministic checks run locally (`bones.ps1 check`) and in CI (ci.yml). Mechanical rules live here, not in AGENTS.md (R8).
 
-function Get-RepoTextFiles {
+# -Code adds source code to the documents and data that every check reads.
+function Get-RepoTextFiles([switch]$Code) {
     $R = $script:Root
     $files = @()
     $git = Get-Command git -ErrorAction SilentlyContinue
@@ -12,6 +13,7 @@ function Get-RepoTextFiles {
         $files = @(Get-ChildItem -Recurse -File $R | ForEach-Object { $_.FullName.Substring($R.Length + 1) -replace '\\', '/' })
     }
     $ext = '\.(md|ya?ml|gd|tscn|tres|cfg|godot|csv|json|toml|ps1|cmd|txt|gitignore|gitattributes)$|^LICENSE$|^CLAUDE\.md$'
+    if ($Code) { $ext += '|\.(luau|lua|py|sh|js|mjs|cjs|ts|jsx|tsx|html|css|cs|gdshader|ini|env|xml|bat)$|(^|/)\.env[^/]*$' }
     return @($files | Where-Object { $_ -match $ext -and (Test-Path (Join-Path $R $_)) })
 }
 
@@ -69,7 +71,7 @@ function Test-Ledger {
     $R = $script:Root
     $ledger = Join-Path $R 'assets/LEDGER.csv'
     $rows = @(Import-Csv $ledger)
-    $known = @{}; foreach ($r in $rows) { $known[($r.path -replace '\\', '/')] = $true }
+    $known = @{}; foreach ($row in $rows) { $known[($row.path -replace '\\', '/')] = $true }
     $missing = @()
     foreach ($assetDir in @((Join-Path $R 'game/assets'), (Join-Path $R 'assets'))) {   # Godot assets, and source files of Roblox assets
         if (-not (Test-Path $assetDir)) { continue }
@@ -112,19 +114,30 @@ function Test-Privacy {
         'id-number'= '(?<![\d.])\d{12,}(?![\d.])'
         'api-key'  = '(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[bp]-[A-Za-z0-9-]{10,})'
     }
+    # Code is scanned too. Long numbers there are mostly public asset and place ids, and libraries name their authors by e-mail.
+    $plain = @{}; foreach ($f in Get-RepoTextFiles) { $plain[$f] = $true }
+    $library = '(^|/)(addons|node_modules|vendor|Packages|ServerPackages|DevPackages)/'
     $hits = @()
-    foreach ($f in Get-RepoTextFiles) {
+    foreach ($f in Get-RepoTextFiles -Code) {
         if ($f -eq 'bones/profile.local.yaml' -or $f -eq 'bones/privacy-allow.txt') { continue }
         $t = Read-Utf8File (Join-Path $R $f)
         foreach ($k in $patterns.Keys) {
+            if (-not $plain[$f] -and ($k -eq 'id-number' -or ($k -eq 'e-mail' -and $f -match $library))) { continue }
             foreach ($m in [regex]::Matches($t, $patterns[$k])) {
                 $v = $m.Value
                 if ($k -eq 'e-mail' -and ($v -match '(noreply|example\.(com|org)|users\.noreply\.github\.com)')) { continue }
+                # in code `a@b.c` can be a matrix product or a Git address
+                if ($k -eq 'e-mail' -and -not $plain[$f] -and ($v -like 'git@*' -or $v -cnotmatch '@[a-z0-9.-]+\.(com|net|org|edu|gov|io|dev|me|id|co|uk|de|fr|gg|app|xyz|info)$')) { continue }
                 if ($allow -contains $v) { continue }
                 $hits += "$f : $k"
             }
         }
-        foreach ($w in $words) { if ($t.IndexOf([string]$w, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $hits += "$f : forbidden word" } }
+        if (-not $plain[$f] -and $f -match $library) { continue }
+        # In code only as a whole word, or a short name would be found inside ordinary words (Ani in Animation).
+        foreach ($w in $words) {
+            $found = if ($plain[$f]) { $t.IndexOf([string]$w, [StringComparison]::OrdinalIgnoreCase) -ge 0 } else { $t -match ('(?<![\p{L}\p{N}])' + [regex]::Escape([string]$w) + '(?![\p{L}\p{N}])') }
+            if ($found) { $hits += "$f : forbidden word" }
+        }
     }
     $hits = @($hits | Select-Object -Unique)
     if ($hits.Count -eq 0) { Write-Ok "privacy scan clean ($($words.Count) private words + patterns) (R5)"; return $true }

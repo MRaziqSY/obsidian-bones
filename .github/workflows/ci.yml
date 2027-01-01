@@ -9,12 +9,44 @@ permissions:
   issues: read
   checks: write
   pull-requests: write
+# GitHub bills every job in whole minutes, so a job that has nothing to do costs as much as a short one. `ubuntu-slim` (one core,
+# at most 15 minutes) costs a third of `ubuntu-latest`. The light job `checks` therefore also decides if Godot has to run.
+# Keep the names of `checks` and `godot`: the branch rule (bones.ps1 protect) asks for them. A skipped job counts as passed there.
+# Never filter this whole workflow with `paths`: a required check that never starts blocks the merge.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   checks:
     name: kit checks (AGENTS size, LESSONS, skills, ledger, encoding, privacy)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    outputs:
+      godot: ${{ steps.scope.outputs.godot }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # a merge and its parents
+      - name: Does Godot have to run?
+        id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          # Documents and marketing. If a test of your game reads a document, take that path out here.
+          DOCUMENTS: '^(docs/.+\.(md|png|jpe?g|webp|gif)|[^/]+\.md|marketing/.+)$'
+        run: |
+          godot=true
+          if [ ! -f game/project.godot ]; then godot=false; echo "No Godot project (Roblox projects use roblox.yml)."; fi
+          # Which files changed? No clear answer means: run everything.
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base=HEAD^1 ;;
+            push) base=$BEFORE; git fetch --quiet --depth=1 origin "$BEFORE" || true ;;
+            *) base= ;;
+          esac
+          files=
+          if [ -n "$base" ]; then files=$(git diff --name-only --no-renames "$base" HEAD) || files=; fi
+          echo "$files"
+          if [ -n "$files" ] && ! grep -qvE "$DOCUMENTS" <<< "$files"; then godot=false; echo "Only documents."; fi
+          echo "godot=$godot" | tee -a "$GITHUB_OUTPUT"
       - name: bones check
         shell: pwsh
         env:
@@ -23,23 +55,21 @@ jobs:
         run: ./scripts/bones.ps1 check
   godot:
     name: Godot import + GdUnit4 tests
+    needs: checks
+    # Only a clear "false" skips it. If `checks` broke before it could decide, this runs.
+    if: ${{ !cancelled() && needs.checks.outputs.godot != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Godot project here?
-        id: e
-        run: if [ -f game/project.godot ]; then echo "godot=true" >> "$GITHUB_OUTPUT"; else echo "No Godot project (game/project.godot) - skipped (Roblox projects use roblox.yml)."; fi
-      - if: steps.e.outputs.godot == 'true'
-        uses: ./.github/actions/setup-godot
-      - if: steps.e.outputs.godot == 'true'
-        name: Import project and fail on script errors
+      - uses: ./.github/actions/setup-godot
+      - name: Import project and fail on script errors
         run: |
           godot --headless --path game --import 2>&1 | tee import.log
           godot --headless --path game --import 2>&1 | tee -a import.log
           if grep -E "SCRIPT ERROR|Parse Error" import.log; then exit 1; fi
           godot --headless --path game -s res://tools/check_scripts.gd
-      - if: steps.e.outputs.godot == 'true'
-        name: GdUnit4 (reachability 2D + 3D, critical path)
+      - name: GdUnit4 (reachability 2D + 3D, critical path)
         uses: godot-gdunit-labs/gdUnit4-action@v1
         with:
           godot-version: "4.8"

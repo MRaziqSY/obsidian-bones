@@ -15,3 +15,5 @@ description: Do exactly one Issue as the executor in your own worktree and open 
 6c. Windows shell: write scripts longer than a few lines to a file (`tools/` or `logs/`) and run the file; Python prints UTF-8 (`PYTHONUTF8=1` is set in `.claude/settings.json`).
 6d. The Issue grows past one session? Stop at a working state, open the PR, and write the rest as a new Issue.
 7. Update `docs/STATUS.md` (2-3 lines; "Next:" = the real next step). Stop. Never run `gh pr merge`: after the review and the owner's yes, the main AI runs `bones.ps1 merge <pr>`.
+8. Check right before you push or merge that you are still allowed to and that the target has not moved. Two sessions that share a marker: push the result and the marker together with `git push --atomic`.
+9. An action ended without a clear answer? Look for its result first (give it an id you can search for), then decide whether to repeat it.
